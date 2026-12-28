@@ -1,0 +1,15 @@
+# Help test WatchLink
+
+If you have an Android phone and a Windows laptop, start with the [build guide](BUILD.md). Use a trusted network and a small file with no personal information.
+
+| Try this | What to check |
+| --- | --- |
+| Decline a pairing request | The phone cannot receive queued files. |
+| Approve a fresh request | A sample file arrives intact in both directions. |
+| Pause a transfer and resume it | The completed copy matches the original. |
+| Disconnect and pair another phone | The new phone cannot receive the previous phone’s files. |
+| Rename a command | The new phrase works and the old one stops working. |
+
+[Report a problem](https://github.com/Victorngozi111/watchlink/issues/new?template=bug.yml) with the smallest set of steps that reproduces it. Check existing reports first. Never post private files, credentials or network details.
+
+For a code change, explain the behaviour you changed and include a test where possible. Run `npm test` from `desktop` after setup. Say which devices you tried and which checks you could not run. The automated Android check covers command matching only.

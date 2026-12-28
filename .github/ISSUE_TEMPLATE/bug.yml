@@ -1,0 +1,26 @@
+name: Report a problem
+description: Tell me what happened on your phone or laptop.
+body:
+  - type: markdown
+    attributes:
+      value: This report is public. Leave out passwords, pairing codes, personal files, device names and network addresses.
+  - type: input
+    id: versions
+    attributes:
+      label: Which Android and Windows versions did you use?
+      placeholder: Android 14 and Windows 11
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What steps led to the problem?
+      description: Use a sample file if the problem involves a transfer.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What did you expect and what happened instead?
+    validations:
+      required: true

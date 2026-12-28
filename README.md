@@ -35,3 +35,5 @@ Use **Disconnect** on the laptop to revoke access and **Forget this laptop** on 
 [Suggest a feature](https://github.com/Victorngozi111/watchlink/issues/new?template=feature.yml) or [join a discussion on an existing issue](https://github.com/Victorngozi111/watchlink/issues). Issues are public. Keep passwords, pairing codes and personal files out of them.
 
 The [Android app](android) and [desktop app](desktop) are editable under the [MIT license](LICENSE). Electron, selfsigned and scrcpy have their own licenses. scrcpy is optional and distributed separately.
+
+[Help test WatchLink](CONTRIBUTING.md) or [report a problem](https://github.com/Victorngozi111/watchlink/issues/new?template=bug.yml).
