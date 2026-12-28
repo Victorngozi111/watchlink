@@ -26,3 +26,5 @@ jobs:
         run: |
           npm ci --ignore-scripts --omit=dev
           npm test
+      - name: Build offline desktop preview
+        run: node preview/build.js "$RUNNER_TEMP/WatchLink-preview.html"

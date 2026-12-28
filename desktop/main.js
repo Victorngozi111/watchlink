@@ -48,9 +48,11 @@ app
       ...discovery.pairingCode(),
       laptop: discovery.identity.name,
       active: link.selected()?.id,
+      pendingFiles: bridge.pendingFor(link.selected()?.id),
       devices: bridge.profiles.list().map(({ name, id }) => ({ name, id })),
       recent: bridge.ledger
         .history()
+        .filter((row) => !bridge.queue.has(row.id))
         .slice(0, 8)
         .map(({ id, name, state, direction }) => ({
           id,
@@ -91,6 +93,21 @@ app
       const peer = link.selected();
       if (!peer) throw Error("Connect a phone first");
       link.select(peer.id);
+      if (action === "retryInterrupted") {
+        if (value !== peer.id)
+          throw Error("The selected phone changed. Check it and try again.");
+        const { retried, skipped } = bridge.retryInterrupted(value);
+        return (
+          retried +
+          " requeued for " +
+          peer.name +
+          "." +
+          (skipped
+            ? " " + skipped + " changed or missing. Select those files again."
+            : "") +
+          (retried ? " Tap Receive on your phone." : "")
+        );
+      }
       if (action === "forget") {
         const answer = await dialog.showMessageBox(win, {
           message: "Disconnect " + peer.name + "?",

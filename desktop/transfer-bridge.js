@@ -71,6 +71,10 @@ function createBridge(root, notify = () => {}, controls = {}) {
   // A repeated drop or retry refers to the same pending delivery.
   const pendingKeys = new Set();
   for (const item of queue.values()) {
+    if (item.state === "sending") {
+      item.state = "interrupted";
+      ledger.record({ ...item, direction: "sent" });
+    }
     const key = JSON.stringify([
       item.target,
       path.resolve(item.file),
@@ -537,6 +541,51 @@ function createBridge(root, notify = () => {}, controls = {}) {
     return enqueue([item.file]);
   }
 
+  function pendingFor(phone) {
+    if (!phone) return [];
+    return [...queue.values()]
+      .filter((item) => item.target === phone)
+      .map(({ id, name, state, size }) => ({
+        id,
+        name,
+        state,
+        size,
+        direction: "sent",
+      }));
+  }
+
+  function retryInterrupted(phone) {
+    if (!phone || phone !== selected())
+      throw Error("Select the original phone first.");
+    let retried = 0,
+      skipped = 0;
+    for (const item of queue.values()) {
+      if (
+        item.target !== phone ||
+        !["interrupted", "blocked"].includes(item.state)
+      )
+        continue;
+      // Never replace a partial copy with a different revision automatically.
+      let stat;
+      try {
+        stat = fs.statSync(item.file);
+      } catch {
+        /* unavailable */
+      }
+      if (
+        !stat?.isFile() ||
+        stat.size !== item.size ||
+        stat.mtimeMs !== item.mtime
+      ) {
+        skipped++;
+        continue;
+      }
+      pause(item.id, false);
+      retried++;
+    }
+    return { retried, skipped };
+  }
+
   return {
     handle,
     enqueue,
@@ -549,6 +598,8 @@ function createBridge(root, notify = () => {}, controls = {}) {
     ledger,
     pause,
     retry,
+    pendingFor,
+    retryInterrupted,
     assignUnbound,
     status: () => ({ online: events.online(selected()), pending: queue.size }),
   };

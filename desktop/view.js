@@ -41,15 +41,29 @@ function draw(data) {
     for (const id of ["phones", "files", "text", "forget"])
       el(id).disabled = !devices.length;
   }
-  if (lastRows === JSON.stringify(recent)) return;
-  lastRows = JSON.stringify(recent);
+  const pending = data.pendingFiles || [];
+  const signature = JSON.stringify([active, pending, recent]);
+  if (lastRows === signature) return;
+  lastRows = signature;
+  el("pending").hidden = !pending.length;
+  el("pendingTitle").textContent =
+    "To " + el("phones").selectedOptions[0].text + " (" + pending.length + ")";
+  const stalled = pending.filter((item) =>
+    ["interrupted", "blocked"].includes(item.state),
+  );
+  el("retryInterrupted").hidden = !stalled.length;
+  el("retryInterrupted").onclick = () => action("retryInterrupted", active);
+  el("recoveryHint").textContent = stalled.length
+    ? "Check storage and Wi-Fi, retry here, then tap Receive on your phone. Paused files stay paused."
+    : "Tap Receive on your phone to collect queued files.";
+  el("pendingRows").replaceChildren();
   el("rows").replaceChildren();
   if (!recent.length) {
     const empty = document.createElement("p");
     empty.textContent = "Files you send or receive will appear here.";
     el("rows").append(empty);
   }
-  for (const item of recent) {
+  for (const item of [...pending, ...recent]) {
     const row = document.createElement("div");
     row.className = "row";
     const name = document.createElement("b"),
@@ -70,7 +84,7 @@ function draw(data) {
       b.onclick = () => action(paused ? "resume" : "pause", item.id);
       row.append(b);
     }
-    el("rows").append(row);
+    el(pending.includes(item) ? "pendingRows" : "rows").append(row);
   }
 }
 async function refresh() {

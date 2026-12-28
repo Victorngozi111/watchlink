@@ -164,6 +164,19 @@ h2 {
   font-size: 20px;
   letter-spacing: -0.4px;
 }
+#pendingRows {
+  max-height: 280px;
+  overflow-y: auto;
+}
+#pendingTitle {
+  overflow-wrap: anywhere;
+}
+#pending {
+  margin-bottom: 24px;
+}
+#recoveryHint {
+  color: var(--muted);
+}
 .row {
   display: flex;
   gap: 14px;

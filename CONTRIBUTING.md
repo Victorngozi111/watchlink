@@ -7,6 +7,7 @@ If you have an Android phone and a Windows laptop, start with the [build guide](
 | Decline a pairing request | The phone cannot receive queued files. |
 | Approve a fresh request | A sample file arrives intact in both directions. |
 | Pause a transfer and resume it | The completed copy matches the original. |
+| Queue 12 files and pause one. Interrupt Wi-Fi during a different file, then reconnect and retry. | The paused file stays paused. Each finished file appears once. Compare the received files with the originals. |
 | Disconnect and pair another phone | The new phone cannot receive the previous phone’s files. |
 | Rename a command | The new phrase works and the old one stops working. |
 

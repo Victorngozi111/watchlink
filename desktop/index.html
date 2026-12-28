@@ -61,6 +61,14 @@
         </button>
       </div>
       <p id="notice" role="status"></p>
+      <section id="pending" hidden>
+        <div class="line">
+          <h2 id="pendingTitle">Waiting to send</h2>
+          <button id="retryInterrupted">Retry interrupted files</button>
+        </div>
+        <p id="recoveryHint"></p>
+        <div id="pendingRows"></div>
+      </section>
       <section class="history">
         <div class="line">
           <h2>Recent transfers</h2>
@@ -76,7 +84,8 @@
         <b>Connect to laptop</b> and choose this computer.
       </p>
       <p>
-        Enter the pairing code and approve the request here. Tap
+        Check that the laptop ID on the phone matches this screen. Enter the
+        pairing code and approve the request here. Tap
         <b>Receive</b> on your phone to collect files.
       </p>
       <h2>Mirror Android</h2>

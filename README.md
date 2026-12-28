@@ -1,8 +1,16 @@
 # WatchLink
 
-Move files and notes between an Android phone and a Windows laptop on the same Wi-Fi network. You can also mirror your phone with scrcpy and make your own voice commands.
+Move files and notes between Android and Windows over Wi-Fi or a hotspot. If the connection drops halfway through a batch, you can pick up where you left off without sending completed files again.
 
 This is the community edition. It runs on your devices without a WatchLink account, cloud service or analytics. It’s an early source release. Testing on physical devices is still in progress.
+
+## Try the queue in a browser
+
+[Download the desktop preview](https://github.com/Victorngozi111/watchlink/releases/download/v0.2.0-preview.1/WatchLink-preview.html) and open it in your browser. Choose **Retry interrupted files**, then **Simulate Receive**. The paused PDF stays in the queue. Switch to the tablet to see its separate queue.
+
+This preview uses sample data. It cannot connect to your phone or move files. To regenerate it from source, run `node preview/build.js` from the project root with Node.js 22.
+
+![Desktop preview with one interrupted file, one paused file and one queued file](preview/queue.png)
 
 ## Pair your devices
 
@@ -11,6 +19,12 @@ This is the community edition. It runs on your devices without a WatchLink accou
 3. Compare the laptop ID on both screens. If it matches, enter the six digits on your phone and approve the request on your laptop.
 
 Choose **Send files** on the laptop, then tap **Receive** on your phone. To send something back, tap **Send** on your phone. You can pause transfers and check your history.
+
+## Recover a batch
+
+Select the original phone on Windows. Check free storage and reconnect both devices to the same network. For interrupted or blocked outgoing files, choose **Retry interrupted files** and tap **Receive** on Android. If a file is already queued, just tap **Receive**. Files you paused stay paused.
+
+Keep the original files in place. If a file changed size or modification time, select it again to start a fresh transfer. The limit is 2 GiB per file. For a transfer from Android, retry from the phone. [Check a copy](CONTRIBUTING.md) before deleting an original.
 
 ## Make a command
 

@@ -65,10 +65,7 @@ function resumableTransfers(root, ledger, notify) {
           name: safeName(info.name),
           size: info.size,
           temp: path.join(privateDir, info.id + ".resume"),
-          file: path.join(
-            received,
-            info.id.slice(0, 8) + "-" + safeName(info.name),
-          ),
+          file: path.join(received, info.id + "-" + safeName(info.name)),
           complete: false,
         };
         fs.writeFileSync(job.temp, Buffer.alloc(0), { flag: "wx" });
@@ -83,15 +80,38 @@ function resumableTransfers(root, ledger, notify) {
           bytes: 0,
         });
       }
-      if (job.size === 0 && !job.complete) {
-        fs.renameSync(job.temp, job.file);
-        job.complete = true;
-        ledger.record({
-          ...job,
-          direction: "received",
-          state: "complete",
-          bytes: 0,
+      // A crash can leave the last block on disk before the ledger is saved.
+      // Only acknowledge a full file, never a missing or partial staging file.
+      if (locks.has(job.id)) {
+        json(res, 409, {
+          error: "Still writing the previous block. Retry shortly.",
         });
+        return true;
+      }
+      if (!job.complete) {
+        const staged = fs.existsSync(job.temp);
+        const location = staged ? job.temp : job.file;
+        const stat = fs.statSync(location, { throwIfNoEntry: false });
+        if (
+          !stat?.isFile() ||
+          stat.size > job.size ||
+          (!staged && stat.size !== job.size)
+        ) {
+          json(res, 409, {
+            error: "Incomplete local file. Send a fresh copy.",
+          });
+          return true;
+        }
+        if (stat.size === job.size) {
+          if (staged) fs.renameSync(job.temp, job.file);
+          job.complete = true;
+          ledger.record({
+            ...job,
+            direction: "received",
+            state: "complete",
+            bytes: job.size,
+          });
+        }
       }
       json(res, 200, { offset: offset(job), complete: job.complete });
       return true;
