@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self';object-src 'none';base-uri 'none'"
+    />
+    <title>WatchLink</title>
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="view.js"></script>
+  </head>
+  <body>
+    <header>
+      <strong
+        ><svg width="34" height="28" viewBox="0 0 38 28" aria-hidden="true">
+          <path
+            d="M3 4L11 24L19 6L27 24L35 4"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          /></svg
+        >WatchLink</strong
+      ><button id="help">How to connect</button>
+    </header>
+    <main>
+      <section class="hero">
+        <div>
+          <small id="identity">THIS LAPTOP</small>
+          <h1 id="laptop">WatchLink</h1>
+          <p id="status" role="status">Getting ready</p>
+        </div>
+        <div class="code">
+          <small>PAIRING CODE</small><strong id="code"></strong
+          ><span id="expiry"></span>
+        </div>
+      </section>
+      <section class="devices">
+        <label for="phones">Send to</label
+        ><select id="phones"></select
+        ><button id="forget">Disconnect</button>
+      </section>
+      <div class="actions">
+        <button id="files">
+          <svg viewBox="0 0 24 24">
+            <path d="M3 6h7l2 3h9v12H3zM12 18v-6m-3 3 3-3 3 3" /></svg
+          >Send files
+        </button>
+        <button id="text">
+          <svg viewBox="0 0 24 24"><path d="M5 5h14v14H5zM8 10h8m-8 4h5" /></svg
+          >Send text
+        </button>
+        <button id="mirror">
+          <svg viewBox="0 0 24 24">
+            <rect x="6" y="2" width="12" height="20" rx="3" />
+            <path d="M11 18h2" /></svg
+          >Mirror Android
+        </button>
+      </div>
+      <p id="notice" role="status"></p>
+      <section class="history">
+        <div class="line">
+          <h2>Recent transfers</h2>
+          <button id="folder">Open received files</button>
+        </div>
+        <div id="rows"></div>
+      </section>
+    </main>
+    <dialog id="guide">
+      <h2>Connect your phone</h2>
+      <p>
+        Join the same Wi-Fi network. On Android, tap
+        <b>Connect to laptop</b> and choose this computer.
+      </p>
+      <p>
+        Enter the pairing code and approve the request here. Tap
+        <b>Receive</b> on your phone to collect files.
+      </p>
+      <h2>Mirror Android</h2>
+      <p>
+        Install scrcpy on this computer. Connect your own phone by USB and
+        approve debugging. Click <b>Mirror Android</b> to open its screen.
+      </p>
+      <form method="dialog"><button>Done</button></form>
+    </dialog>
+    <dialog id="draft">
+      <form method="dialog">
+        <h2>Send text</h2>
+        <textarea
+          required
+          maxlength="30000"
+          aria-label="Message"
+          placeholder="Type or paste a note"
+        ></textarea>
+        <div class="line">
+          <button value="cancel" formnovalidate>Cancel</button
+          ><button value="send">Send</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

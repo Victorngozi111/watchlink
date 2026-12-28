@@ -1,0 +1,133 @@
+const { app, BrowserWindow, ipcMain, dialog, shell } = require("electron");
+const { spawn } = require("node:child_process");
+const path = require("node:path");
+const { startLink } = require("./network");
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+  return;
+}
+let link;
+app.on("before-quit", () => link?.close());
+app.on("window-all-closed", () => app.quit());
+app
+  .whenReady()
+  .then(async () => {
+    const win = new BrowserWindow({
+      width: 1000,
+      height: 790,
+      minWidth: 720,
+      minHeight: 610,
+      backgroundColor: "#091420",
+      autoHideMenuBar: true,
+      webPreferences: {
+        preload: path.join(__dirname, "preload.js"),
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    });
+    win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    win.webContents.on("will-navigate", (e) => e.preventDefault());
+    link = await startLink(app.getPath("userData"), async (name, ip) => {
+      const result = await dialog.showMessageBox(win, {
+        type: "question",
+        title: "Pair a phone",
+        message: "Pair " + name + "?",
+        detail:
+          "Only approve if you entered the code on this phone. Address: " + ip,
+        buttons: ["Pair", "Cancel"],
+        cancelId: 1,
+        defaultId: 1,
+      });
+      return result.response === 0;
+    });
+    const { bridge, discovery } = link;
+    ipcMain.handle("status", () => ({
+      ...bridge.status(),
+      displayId: link.displayId,
+      ...discovery.pairingCode(),
+      laptop: discovery.identity.name,
+      active: link.selected()?.id,
+      devices: bridge.profiles.list().map(({ name, id }) => ({ name, id })),
+      recent: bridge.ledger
+        .history()
+        .slice(0, 8)
+        .map(({ id, name, state, direction }) => ({
+          id,
+          name,
+          state,
+          direction,
+        })),
+    }));
+    ipcMain.handle("action", async (_, action, value) => {
+      if (action === "folder") return shell.openPath(bridge.received);
+      if (action === "mirror") {
+        return new Promise((resolve) => {
+          const proc = spawn(
+            "scrcpy",
+            [
+              "--window-title=WatchLink",
+              "--max-fps=30",
+              "--no-clipboard-autosync",
+            ],
+            { windowsHide: true, stdio: "ignore" },
+          );
+          proc.once("error", () =>
+            resolve("Install scrcpy and put it on PATH first."),
+          );
+          proc.once("exit", (code) =>
+            resolve(
+              code
+                ? "Check your USB cable and approve debugging on the phone."
+                : "Mirror closed.",
+            ),
+          );
+        });
+      }
+      if (action === "select") {
+        link.select(value);
+        return "Phone selected";
+      }
+      const peer = link.selected();
+      if (!peer) throw Error("Connect a phone first");
+      link.select(peer.id);
+      if (action === "forget") {
+        const answer = await dialog.showMessageBox(win, {
+          message: "Disconnect " + peer.name + "?",
+          detail: "This phone will need a new pairing code.",
+          buttons: ["Disconnect", "Cancel"],
+          cancelId: 1,
+          defaultId: 1,
+        });
+        if (answer.response === 0) {
+          bridge.profiles.forget(peer.id);
+          return "Phone disconnected";
+        }
+      }
+      if (action === "files") {
+        const picked = await dialog.showOpenDialog(win, {
+          properties: ["openFile", "multiSelections"],
+        });
+        if (!picked.canceled) {
+          link.select(peer.id);
+          bridge.enqueue(picked.filePaths);
+          return "Queued for " + peer.name;
+        }
+      }
+      if (action === "note") {
+        bridge.enqueueText(value);
+        return "Text queued for " + peer.name;
+      }
+      if (action === "pause" || action === "resume") {
+        if (bridge.queue.get(value)?.target !== peer.id)
+          throw Error("Choose the original phone first.");
+        bridge.pause(value, action === "pause");
+        return "Queue updated";
+      }
+    });
+    await win.loadFile("index.html");
+  })
+  .catch((error) => {
+    dialog.showErrorBox("WatchLink", error.message);
+    app.quit();
+  });
