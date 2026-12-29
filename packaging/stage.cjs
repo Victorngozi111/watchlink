@@ -41,6 +41,7 @@ execFileSync(
   { cwd: app, stdio: "inherit" },
 );
 if (win) {
+  fs.copyFileSync(path.join(root, "dist/LaptopInput.exe"), path.join(app, "LaptopInput.exe"));
   const tools = path.join(root, "dist/scrcpy-win64-v4.1");
   for (const name of fs.readdirSync(tools)) {
     if (!/\.(dll|exe|txt|png)$/.test(name) && name !== "scrcpy-server")

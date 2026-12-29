@@ -62,6 +62,10 @@ final class Peers {
         : Transfers.connection(pair, route, "POST");
     try {
       if ("/native/screen-request".equals(route)) {conn.setConnectTimeout(4000);conn.setReadTimeout(75000);}
+      if ("/native/laptop-session".equals(route)) {
+        conn.setConnectTimeout(3000);
+        conn.setReadTimeout("start".equals(body.optString("action"))?65000:4000);
+      }
         if ("/native/pair".equals(route)) {
         conn.setReadTimeout(60000);
       }

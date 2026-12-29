@@ -91,6 +91,15 @@ test("Pairing requires approval. Revoking the phone stops future requests", asyn
   }
   assert.deepEqual(requests,["mirror","record"]);
   assert.equal((await request("/native/screen-request",{mode:"other"},token)).code,403);
+  link.bridge.clips.laptopSession=async (peer,data,valid)=>{
+    assert.equal(peer.id,phone);
+    assert.equal(data.action,"start");
+    assert.equal(valid(),true);
+    return {id:"approved-session"};
+  };
+  assert.equal((await request("/native/laptop-session",{action:"start"})).code,401);
+  assert.deepEqual((await request("/native/laptop-session",{action:"start"},token)).body,{id:"approved-session"});
   link.bridge.profiles.forget(info.id);
+  assert.equal((await request("/native/laptop-session",{action:"start"},token)).code,401);
   assert.equal((await request("/native/inbox", null, token)).code, 401);
 });

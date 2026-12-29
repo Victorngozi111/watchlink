@@ -216,6 +216,19 @@ public class MainActivity extends PanelActivity {
         else options.biometric(true,a.optBoolean(1));
         break;
       case "syncSetting":options.setSync(a.getBoolean(1));break;
+      case "laptopSession": {
+        JSONObject data=a.getJSONObject(1);
+        int request=a.getInt(2);
+        work(()->{
+          try {
+            JSONObject peer=new JSONObject(prefs.getString("pairing",""));
+            return Peers.post(this,peer,"/native/laptop-session",data);
+          } catch(Exception e) {
+            return new JSONObject().put("error","Laptop sharing ended. Connect to an updated laptop and try again.");
+          }
+        },reply->emit("laptopSession",args(request,reply)),14);
+        break;
+      }
       case "requestScreen":{
         String mode=a.getString(1);
         if(!mode.equals("mirror")&&!mode.equals("record"))return;

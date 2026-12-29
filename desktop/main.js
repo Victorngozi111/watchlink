@@ -43,6 +43,8 @@ app
       return result.response === 0;
     });
     const { bridge, discovery } = link;
+    const laptopSharing = require("./laptop-session").laptopSession(win, () => link.selected());
+    bridge.clips.laptopSession = laptopSharing.request;
     const {sharing,drop}=require('./sharing');
     const prefs=sharing(app.getPath('userData'),clipboard,()=>link.selected()?.id,tools.screen);
     bridge.clips.exchange=prefs.exchange;
@@ -113,6 +115,7 @@ app
       if (action === "mirror" || action === "record")
         return tools.mirror(win, dialog, action === "record", value);
       if (action === "select") {
+        laptopSharing.stop();
         prefs.reset();link.select(value);
         return "Phone selected";
       }

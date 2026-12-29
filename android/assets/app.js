@@ -23,6 +23,7 @@ function change(k,d){
   show(2);
 }
 function show(n,html){
+  if(current===49&&n!==49)endLaptopSession();
   clearTimeout(timer);clearTimeout(delay);current=n;
   root.onpointerdown=root.onpointermove=root.onpointerup=root.onpointercancel=null;
   if(n!==33 && n!==34)clipboard="";
@@ -39,7 +40,7 @@ function show(n,html){
 }
 
 function pickFace(i){
- device=val('device');faceTitle=i===style?val('faceTitle'):i===state.style?state.faceTitle||'':'';style=i;show(0)
+ device=val('device');faceTitle=val('faceTitle').trim();if(faceTitle===names[style])faceTitle='';style=i;show(0)
 }
 function lockFace(){
  const kind=state.style;
@@ -66,6 +67,90 @@ function startClock(){
  };
  if($('clock'))tick();else if($('breath'))delay=setTimeout(tick,4000);
 }
+let laptopSessionId='', laptopRequest=0, laptopTimer, laptopInputs=[];
+function endLaptopSession(){
+  clearTimeout(laptopTimer);
+  laptopRequest++;
+  laptopInputs=[];
+  if(laptopSessionId)ask('laptopSession',{action:'stop',id:laptopSessionId},laptopRequest);
+  laptopSessionId='';
+}
+function laptopPanel(){
+  return page('Laptop screen',
+    p('<span id="laptopShareStatus">Approve the request on your laptop</span>')+
+    '<img id="laptopDisplay" alt="Live laptop display" hidden style="width:100%;max-height:65vh;object-fit:contain;touch-action:none;user-select:none">'+
+    '<div id="laptopShareControls" hidden>'+p('Tap to click. Drag to move an item.')+
+    '<div class="pair"><button onclick="laptopClickMode=\'right\'">Right click</button><button onclick="laptopClickMode=\'double\'">Double click</button>'+
+    '<button onclick="scrollLaptop(false)">Scroll up</button><button onclick="scrollLaptop(true)">Scroll down</button></div>'+
+    input('laptopText','Type on the laptop')+
+    '<div class="pair"><button onclick="typeOnLaptop()">Send text</button>'+
+    ['Enter','Backspace','Tab','Escape','Up','Down','Left','Right'].map(key=>'<button onclick="queueLaptopInput({kind:\'key\',key:\''+key+'\'})">'+key+'</button>').join('')+
+    '</div></div>'+btn('End sharing',175),14);
+}
+let laptopClickMode='click', laptopPointer={x:.5,y:.5};
+function queueLaptopInput(input){
+  if(laptopSessionId&&laptopInputs.length<12)laptopInputs.push(input);
+}
+function scrollLaptop(down){queueLaptopInput({kind:'scroll',...laptopPointer,down})}
+function typeOnLaptop(){
+  const field=$('laptopText');
+  if(field.value.length>400){$('laptopShareStatus').textContent='Enter up to 400 characters at a time';return}
+  if(field.value){queueLaptopInput({kind:'text',text:field.value});field.value=''}
+}
+function bindLaptopDisplay(image){
+  let start;
+  const point=e=>{
+    const bounds=image.getBoundingClientRect();
+    const scale=Math.min(bounds.width/image.naturalWidth,bounds.height/image.naturalHeight);
+    const width=image.naturalWidth*scale,height=image.naturalHeight*scale;
+    if(!width||!height)return;
+    const x=(e.clientX-bounds.left-(bounds.width-width)/2)/width;
+    const y=(e.clientY-bounds.top-(bounds.height-height)/2)/height;
+    if(x>=0&&x<=1&&y>=0&&y<=1)return {x,y};
+  };
+  image.ondragstart=e=>e.preventDefault();
+  image.onpointerdown=e=>{
+    start=point(e);
+    if(start)image.setPointerCapture(e.pointerId);
+  };
+  image.onpointercancel=()=>{start=null};
+  image.onpointerup=e=>{
+    const end=point(e);
+    if(start&&end){
+      laptopPointer=end;
+      const drag=laptopClickMode==='click'&&Math.hypot(end.x-start.x,end.y-start.y)>.015;
+      queueLaptopInput(drag?{kind:'drag',...start,endX:end.x,endY:end.y}:{kind:laptopClickMode,...end});
+      laptopClickMode='click';
+    }
+    start=null;
+  };
+}
+function readLaptopSession(request,reply){
+  if(current!==49||request!==laptopRequest)return;
+  if(reply.error){
+    endLaptopSession();
+    $('laptopShareStatus').textContent=reply.error;
+    $('laptopShareControls').hidden=$('laptopDisplay').hidden=true;
+    $('laptopDisplay').removeAttribute('src');
+    return;
+  }
+  if(reply.id)laptopSessionId=reply.id;
+  if(reply.image){
+    const image=$('laptopDisplay');
+    image.onerror=()=>{
+      if(current===49&&request===laptopRequest)readLaptopSession(request,{error:'Could not display the laptop image. Reconnect to try again.'});
+    };
+    image.src='data:image/jpeg;base64,'+reply.image;
+    if(image.hidden){
+      image.hidden=$('laptopShareControls').hidden=false;
+      $('laptopShareStatus').textContent='Viewing and controlling the main display';
+      bindLaptopDisplay(image);
+    }
+  }
+  if(laptopSessionId)laptopTimer=setTimeout(()=>{
+    ask('laptopSession',{action:'frame',id:laptopSessionId,input:laptopInputs.shift()},request);
+  },95);
+}
 function screenPanel(record){
  return page(record?'Record screen':'Mirror screen',mid(hero(record?'Video':'Monitor')+'<h2 id="screenState">'+screenLabel()+'</h2>'+p('Approve the request on your laptop. Connect one phone by USB or wireless debugging.')+p('Open the app you want to share. Private screens may appear black.'))+(record?p('Choose where to save the silent MP4 on your laptop. Close the video window to finish.'):'')+btn(record?'Request recording':'Request mirror',record?145:144,record?'Video':'Monitor')+sub('Back home',12))
 }
@@ -74,7 +159,7 @@ function voiceButton(){
 }
 function layout(n){
  switch(n){
- case 0:return phoneTop(state.unlocked?27:-1)+h('Make it yours')+p('Choose a design and give the screen a title.')+mid(hero(styles[style]))+'<div class="pair">'+styles.map((k,i)=>'<button aria-label="'+names[i]+'" class="mini" aria-pressed="'+(i===style)+'" onclick="pickFace('+i+')">'+I(k)+'</button>').join('')+'</div>'+input('faceTitle','Screen title',faceTitle||names[style])+input('device','Device name',device)+btn(state.unlocked?'Save':'Continue',100);
+ case 0:return phoneTop(state.unlocked?27:-1)+h('Make it yours')+p('Choose a design and edit the title below.')+mid(hero(styles[style]))+'<div class="pair">'+styles.map((k,i)=>'<button aria-label="'+names[i]+'" class="mini" aria-pressed="'+(i===style)+'" onclick="pickFace('+i+')">'+I(k)+'</button>').join('')+'</div>'+'<label for="faceTitle">Screen title</label>'+input('faceTitle','Screen title',faceTitle||names[style])+input('device','Device name',device)+btn(state.unlocked?'Save':'Continue',100);
  case 1:return page('Set a password',hero('KeyRound')+pass('pw','Password')+pass('confirm','Confirm password')+p('Any character works. Longer passwords are harder to guess.')+end+btn('Continue',101),0);
  case 2:return page('Choose a gesture','<div class="tiles tight">'+types.map((t,i)=>'<button class="tile '+(i===type?'chosen':'')+'" onclick="choose('+i+')">'+I(symbols[i])+t+'</button>').join('')+'</div>'+step('Repeats',0,count)+step('Time limit',1,seconds+' s')+p('Take up to '+seconds+' seconds for all '+count+' repeats.')+end+btn('Practise',3),state.configured?27:12);
  case 3:return page('Try it now',p(type===5?'Draw circles in either direction. You can keep your finger down.':types[type]+' '+count+' times in the area below.')+'<div id="practice" class="pad center grow"><div class="circle">'+I(symbols[type])+'</div><h2 id="progress">0 of '+count+'</h2>'+p('Start when you’re ready')+'</div>'+sub('Change gesture',2),2);
@@ -87,7 +172,8 @@ function layout(n){
  case 10:return page('Scan the code',mid(hero('QrCode')+p('Use the camera to scan the code on your laptop.'))+btn('Open camera',106)+sub('Enter code instead',105),9);
  case 11:return wait('Waiting for approval','Approve this phone on '+safe(nearby[chosen]?.name||'your laptop')+'.');
  case 12:return phoneTop(6,true)+h(laptop)+'<button id="status" style="text-align:left;font-weight:bold" class="blue" onclick="openPage(30)">'+(state.connected?'Connected':state.laptop?'Check connection':'Connect a laptop')+'</button>'+art+(state.autoClip?p('<span id="syncStatus">Clipboard '+(live?'active':'waiting')+'</span>'):'')+'<div class="tiles">'+tile('Send','Send files',15)+tile('Clipboard','Clipboard',21)+tile('Monitor','Mirror screen',14)+tile('Video','Record screen',23)+'</div>'+tabs(12);
- case 13:case 14:return screenPanel(false);
+ case 13:case 14:return screenPanel(false)+btn('View and control laptop',174,'Laptop');
+ case 49:return laptopPanel();
  case 15:return phoneTop(12,true)+h('Files')+cell('Files','Send files',107,'Photos, videos and documents')+cell('Folder','Send a folder',108,'Pack as ZIP')+cell('Inbox','Receive files',109)+cell('History','Transfer history',110)+cell('Image','Photo backup',22)+tabs(15);
  case 16:return page('Send to '+laptop+'?',mid(hero('FileImage')+'<h2>'+safe(file)+'</h2>')+btn('Send file',111,'Send')+sub('Cancel',15),15);
  case 17:case 18:return page(n===17?'Sending':'Transfer paused',mid(hero(n===17?'Upload':'Pause')+'<h2 id="stage">Connecting</h2><div style="width:100%"><div class="progress"><i id="fill" style="width:0%"></i></div><p id="amount"></p></div>')+btn(n===17?'Pause':'Resume',112,n===17?'Pause':'Play')+sub('Cancel transfer',113)+sub('View history',110),15);
@@ -185,6 +271,10 @@ function openPage(n){
  case 148:case 149:return ask('toggleBio',n===149);
  case 151:return show(151,page('Lock phone by voice',p('Say “lock phone” while hands-free listening is on. Android asks you to grant permission to lock this device.')+btn(state.phoneLock?'Manage in Android settings':'Enable in Android',152)+sub('Back to Commands',24),24));
  case 152:return ask('phoneLock');
+ case 174:
+  laptopClickMode='click';laptopPointer={x:.5,y:.5};show(49);
+  return ask('laptopSession',{action:'start'},++laptopRequest);
+ case 175:return show(14);
  case 147:return ask('weather');
  case 144:case 145:
    if(!state.laptop)return show(9);
@@ -197,6 +287,7 @@ function openPage(n){
 function report(op,v){
  switch(op){
  case 'screenReply':screenState=v[0];show(v[1]);if(v[2])ask('hint',v[2]);break;
+ case 'laptopSession':return readLaptopSession(v[0],v[1]);
  case 'voiceBack':if(![0,1,2,3,4,6,7,8,11,12,44,-2].includes(current))show([25,26,38,40].includes(current)?24:12);break;
  case 'voice':state.voice=v;if([6,24,46].includes(current))show(current===46?24:current);break;
  case 'live':live=v[0];screenState=v[1];if($('syncStatus'))$('syncStatus').textContent=current===12?(live?'Clipboard active':'Clipboard waiting'):syncLabel();if($('screenState'))$('screenState').textContent=screenLabel();break;

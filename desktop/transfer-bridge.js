@@ -209,6 +209,17 @@ function createBridge(root, notify = () => {}, controls = {}) {
         await events.wait(req, res, url, peer?.id);
         return true;
       }
+      if (url.pathname === "/native/laptop-session" && req.method === "POST") {
+        const permitted = () => !!peer && peer.id === selected() &&
+          profiles.byToken(suppliedText)?.id === peer.id && !res.destroyed;
+        if (!permitted() || !clips.laptopSession) {
+          json(res, 403, { error: "Select this paired phone on the laptop first." });
+          return true;
+        }
+        const data = await bodyJson(req, 4096);
+        json(res, 200, await clips.laptopSession(peer, data, permitted));
+        return true;
+      }
       if(peer && url.pathname==="/native/screen-request" && req.method==="POST"){
         const {mode}=await bodyJson(req,512);
         if(peer.id!==selected() || !clips.request || !["mirror","record"].includes(mode)){
