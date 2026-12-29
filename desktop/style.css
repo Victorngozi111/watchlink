@@ -1,6 +1,58 @@
 * {
   box-sizing: border-box;
 }
+#playback {
+  margin-top: 18px;
+  border: 1px solid var(--line);
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: var(--panel);
+}
+#playback summary {
+  cursor: pointer;
+  color: var(--mint);
+  font-weight: 600;
+}
+.options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+  gap: 15px;
+  margin-top: 20px;
+}
+.options label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.options input {
+  accent-color: var(--mint);
+}
+.options input[type="range"] {
+  width: 100%;
+}
+#playback p {
+  font-size: 14px;
+  color: var(--muted);
+}
+#files.dragging {
+  outline: 3px dashed var(--mint);
+}
+body.mini {
+  padding: 14px;
+}
+.mini :is(.hero, #playback, .history, #pending, #forget, #help, .extras) {
+  display: none;
+}
+.mini .actions button {
+  min-height: 72px;
+  padding: 6px;
+  font-size: 13px;
+}
+.mini .devices {
+  margin: 10px 0;
+}
 :root {
   color-scheme: dark;
   font:
@@ -217,9 +269,39 @@ button[value="send"] {
   }
 }
 
-#qr {width:clamp(132px,16vw,176px);height:auto;image-rendering:pixelated;border-radius:10px;margin:0 12px}
-.extras {display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
-.extras button{flex:1;font-size:14px;padding:12px 8px}
-.hero {padding:22px}
-.code {min-width:174px;padding-left:16px}
-@media(max-width:800px){.hero{flex-wrap:wrap}.code{border:0}.hero>div:first-child{max-width:40%}}
+#qr {
+  width: clamp(132px, 16vw, 176px);
+  height: auto;
+  image-rendering: pixelated;
+  border-radius: 10px;
+  margin: 0 12px;
+}
+.extras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+.extras button {
+  flex: 1;
+  font-size: 14px;
+  padding: 12px 8px;
+}
+.hero {
+  padding: 22px;
+}
+.code {
+  min-width: 174px;
+  padding-left: 16px;
+}
+@media (max-width: 800px) {
+  .hero {
+    flex-wrap: wrap;
+  }
+  .code {
+    border: 0;
+  }
+  .hero > div:first-child {
+    max-width: 40%;
+  }
+}

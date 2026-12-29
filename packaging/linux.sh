@@ -6,7 +6,7 @@ d=dist/deb
 mkdir -p "$d/DEBIAN" "$d/usr/share/applications" "$d/usr/bin"
 cat > "$d/DEBIAN/control" <<'EOF'
 Package: watchlink-community
-Version: 1.1.0
+Version: 1.2.0
 Architecture: amd64
 Section: utils
 Priority: optional

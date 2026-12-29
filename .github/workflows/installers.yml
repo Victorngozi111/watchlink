@@ -54,4 +54,4 @@ jobs:
         run: |
           cd packages
           sha256sum *.exe *.deb | tee desktop-checksums.txt
-          gh release create v1.1.0-preview --repo "$GITHUB_REPOSITORY" --draft --prerelease --target "$GITHUB_SHA" --title "WatchLink 1.1 preview" --notes "Desktop builds for testing" *.exe *.deb desktop-checksums.txt
+          gh release create v1.2.0-preview --repo "$GITHUB_REPOSITORY" --draft --prerelease --target "$GITHUB_SHA" --title "WatchLink 1.2 preview" --notes "Desktop builds for testing" *.exe *.deb desktop-checksums.txt

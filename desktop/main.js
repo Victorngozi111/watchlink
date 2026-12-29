@@ -64,10 +64,26 @@ app
           direction,
         })),
     }));
+    let normal;
     ipcMain.handle("action", async (_, action, value) => {
+      if (action === "mini") {
+        if (!normal) {
+          if (win.isMaximized()) win.unmaximize();
+          normal = win.getBounds();
+          win.setMinimumSize(360, 260);
+          win.setSize(420, 350);
+          win.setAlwaysOnTop(true);
+        } else {
+          win.setAlwaysOnTop(false);
+          win.setMinimumSize(720, 610);
+          win.setBounds(normal);
+          normal = null;
+        }
+        return "";
+      }
       if (action === "folder") return shell.openPath(bridge.received);
       if (action === "mirror" || action === "record")
-        return tools.mirror(win, dialog, action === "record");
+        return tools.mirror(win, dialog, action === "record", value);
       if (action === "select") {
         link.select(value);
         return "Phone selected";
@@ -75,6 +91,25 @@ app
       const peer = link.selected();
       if (!peer) throw Error("Connect a phone first");
       link.select(peer.id);
+      if (action === "drop") {
+        if (
+          value.phone !== peer.id ||
+          !Array.isArray(value.files) ||
+          !value.files.length
+        )
+          throw Error("Select a phone and drop files again");
+        const ok = await dialog.showMessageBox(win, {
+          message:
+            "Send " + value.files.length + " files to " + peer.name + "?",
+          buttons: ["Cancel", "Send"],
+          defaultId: 0,
+          cancelId: 0,
+        });
+        if (ok.response !== 1) return "";
+        link.select(peer.id);
+        bridge.enqueue(value.files);
+        return "Queued for " + peer.name;
+      }
       if (action === "retryInterrupted") {
         if (value !== peer.id)
           throw Error("The selected phone changed. Check it and try again.");

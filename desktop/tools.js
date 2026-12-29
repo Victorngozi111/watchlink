@@ -61,20 +61,69 @@ async function folder(win, dialog, link, peer) {
   }
 }
 let session;
-async function mirror(win, dialog, record) {
+function playback(options = {}, record = false) {
+  const wired = options.connection !== "wifi";
+  const args = [
+    wired ? "--select-usb" : "--select-tcpip",
+    "--no-clipboard-autosync",
+  ];
+  if (record || !options.sound) args.push("--no-audio");
+  if (record || !(options.control || options.separate || options.dark))
+    args.push("--no-control");
+  if (options.movie) {
+    const delay = Math.max(
+      -150,
+      Math.min(150, parseInt(options.delay, 10) || 0),
+    );
+    const buffer = wired ? 55 : 100;
+    args.push(
+      "--max-fps=30",
+      "--video-codec=h264",
+      "--video-bit-rate=" + (wired ? "6M" : "3M"),
+      "--video-buffer=" + (buffer + Math.max(0, -delay)),
+    );
+    if (!record && options.sound)
+      args.push("--audio-buffer=" + (buffer + Math.max(0, delay)));
+    if (!wired) args.push("--max-size=1280");
+  } else args.push("--max-fps=60");
+  if (
+    (wired || !options.movie) &&
+    ["720", "1080", "1440", "1920"].includes(options.size)
+  )
+    args.push("--max-size=" + options.size);
+  if (options.full) args.push("--fullscreen");
+  if (options.top) args.push("--always-on-top");
+  if (!record && options.separate) args.push("--new-display");
+  else if (!record && options.dark) args.push("--turn-screen-off");
+  return args;
+}
+async function mirror(win, dialog, record, options = {}) {
   if (session) return "Close the existing mirror window first";
   const exe =
     process.platform === "win32" &&
     fs.existsSync(path.join(process.resourcesPath, "scrcpy", "scrcpy.exe"))
       ? path.join(process.resourcesPath, "scrcpy", "scrcpy.exe")
       : "scrcpy";
-  const args = [
-    "--select-usb",
-    "--no-audio",
-    "--no-clipboard-autosync",
-    "--no-control",
-    "--max-fps=30",
-  ];
+  if (!options.connection || options.connection === "auto") {
+    const adb =
+      exe === "scrcpy" ? "adb" : path.join(path.dirname(exe), "adb.exe");
+    const output = await require("node:util").promisify(
+      require("node:child_process").execFile,
+    )(adb, ["devices"], { windowsHide: true, timeout: 8000 });
+    const devices = output.stdout
+      .split(/\r?\n/)
+      .filter((line) => /\sdevice$/.test(line));
+    if (!devices.length) throw Error("Approve USB or wireless debugging first");
+    options = {
+      ...options,
+      connection: devices.some(
+        (line) => !line.includes(":") && !line.includes("_adb-tls-connect"),
+      )
+        ? "usb"
+        : "wifi",
+    };
+  }
+  const args = playback(options, record);
   let file;
   if (record) {
     const pick = await dialog.showSaveDialog(win, {
@@ -123,4 +172,4 @@ async function mirror(win, dialog, record) {
     });
   });
 }
-module.exports = { qr, folder, mirror };
+module.exports = { qr, folder, mirror, playback };

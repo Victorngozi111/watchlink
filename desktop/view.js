@@ -1,6 +1,68 @@
 const el = (id) => document.getElementById(id);
 let lastDevices, lastRows;
 const api = window.watchlink;
+const fields = [
+  "movie",
+  "sound",
+  "full",
+  "top",
+  "control",
+  "separate",
+  "dark",
+  "connection",
+  "size",
+  "delay",
+];
+function settings() {
+  return Object.fromEntries(
+    fields.map((id) => [
+      id,
+      el(id).type === "checkbox" ? el(id).checked : el(id).value,
+    ]),
+  );
+}
+function showTiming() {
+  el("timing").textContent = el("delay").value + " ms";
+  el("delay").disabled = !el("movie").checked || !el("sound").checked;
+}
+for (const id of fields) {
+  const input = el(id);
+  if (!input) continue;
+  try {
+    const saved = JSON.parse(localStorage.getItem("playback") || "{}");
+    if (
+      !["control", "separate", "dark"].includes(id) &&
+      Object.hasOwn(saved, id)
+    )
+      input[input.type === "checkbox" ? "checked" : "value"] = saved[id];
+  } catch {}
+  input.oninput = () => {
+    if (id === "separate" && input.checked) el("dark").checked = false;
+    if (id === "dark" && input.checked) el("separate").checked = false;
+    showTiming();
+    try {
+      localStorage.setItem("playback", JSON.stringify(settings()));
+    } catch {}
+  };
+}
+showTiming();
+window.addEventListener("dragover", (e) => {
+  e.preventDefault();
+  el("files").classList.add("dragging");
+});
+window.addEventListener("dragleave", () =>
+  el("files").classList.remove("dragging"),
+);
+window.addEventListener("drop", (e) => {
+  e.preventDefault();
+  el("files").classList.remove("dragging");
+  if (!api.filePath || !el("phones").value)
+    return say("Select your phone first");
+  const files = Array.from(e.dataTransfer.files, (f) => api.filePath(f)).filter(
+    Boolean,
+  );
+  if (files.length) action("drop", { files, phone: el("phones").value });
+});
 function say(message) {
   el("notice").textContent = message || "";
 }
@@ -128,7 +190,7 @@ for (const id of ["folder", "files", "forget", "mirror"])
   el(id).onclick = async () => {
     el(id).disabled = true;
     try {
-      await action(id);
+      await action(id, id === "mirror" ? settings() : undefined);
     } finally {
       el(id).disabled =
         (id === "forget" && !el("phones").value) ||
@@ -150,7 +212,7 @@ for (const id of ["archive", "pushclip", "copyclip", "record"])
     el(id).disabled = true;
     if (id === "record") el(id).textContent = "Close video to stop";
     try {
-      await action(id, selected);
+      await action(id, id === "record" ? settings() : selected);
     } finally {
       if (id === "record") el(id).textContent = "Record phone";
       el(id).disabled = id !== "record" && !el("phones").value;
@@ -158,6 +220,23 @@ for (const id of ["archive", "pushclip", "copyclip", "record"])
     }
   };
 el("help").onclick = () => el("guide").showModal();
+el("mini").onclick = async () => {
+  if (await action("mini"))
+    el("mini").textContent = document.body.classList.toggle("mini")
+      ? "Expand"
+      : "Mini window";
+};
+window.addEventListener("keydown", (e) => {
+  if (!e.ctrlKey || !e.shiftKey || document.querySelector("dialog[open]"))
+    return;
+  const id = { M: "mirror", F: "files", T: "text", W: "mini" }[
+    e.key.toUpperCase()
+  ];
+  if (id) {
+    e.preventDefault();
+    el(id).click();
+  }
+});
 el("text").onclick = () => {
   el("draft").returnValue = "";
   el("draft").showModal();

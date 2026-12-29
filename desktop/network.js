@@ -64,7 +64,11 @@ async function startLink(
     }
   });
   await new Promise((ok, fail) => {
-    server.once("error", fail);
+    server.once("error", (error) => {
+      if (error.code !== "EADDRINUSE" || port !== 8443) return fail(error);
+      server.once("error", fail);
+      server.listen(0, host);
+    });
     server.listen(port, host, ok);
   });
   if (discover) discovery.start();
