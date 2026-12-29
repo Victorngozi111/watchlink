@@ -23,18 +23,39 @@ public class MainActivity extends PanelActivity {
 
   protected void onCreate(Bundle b) {
     super.onCreate(b);
+    screen = new LockScreen(this);
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
     lock();
+  }
+
+  LockScreen screen;
+
+  public boolean dispatchTouchEvent(MotionEvent e) {
+    if (screen != null && screen.track(e)) {
+      MotionEvent cancel = MotionEvent.obtain(e);
+      cancel.setAction(MotionEvent.ACTION_CANCEL);
+      super.dispatchTouchEvent(cancel);
+      cancel.recycle();
+      screen.done.run();
+      return true;
+    }
+    return super.dispatchTouchEvent(e);
   }
 
   void lock() {
     unlocked = false;
     connection = null;
+    if (State.prefs(this).contains("openingType")) screen.show();
+    else passwordPage();
+  }
+
+  void passwordPage() {
+    screen.clear();
     boolean first = !State.prefs(this).contains("toolsPassword");
     page("WatchLink");
     text(
       first
-        ? "Choose at least 8 characters. No online reset."
+        ? "Any character works. Short passwords are easy to guess."
         : "Enter your password"
     );
     EditText pass = field("Password", true);
@@ -50,9 +71,9 @@ public class MainActivity extends PanelActivity {
       String value = pass.getText().toString();
       if (
         first &&
-        (value.length() < 8 || !value.equals(confirm.getText().toString()))
+        (value.isEmpty() || !value.equals(confirm.getText().toString()))
       ) {
-        pass.setError("Use 8 or more characters and match both fields");
+        pass.setError("Enter the same nonempty password twice");
         return;
       }
       go.setEnabled(false);
@@ -68,7 +89,8 @@ public class MainActivity extends PanelActivity {
           if (first) confirm.setText("");
           if (ok) {
             unlocked = true;
-            home();
+            if (!State.prefs(this).contains("openingType")) screen.edit();
+            else home();
           } else {
             pass.setError(
               first ? "Could not save the password" : "Incorrect password"
@@ -113,6 +135,7 @@ public class MainActivity extends PanelActivity {
   }
 
   void home() {
+    screen.clear();
     page("WatchLink");
     connection = Ui.text(this, "", 14, Ui.GOLD);
     panel.addView(connection);
@@ -178,6 +201,7 @@ public class MainActivity extends PanelActivity {
     action("Edit commands and password", () ->
       openPanel(ActionCenterActivity.class)
     );
+    action("Opening gesture and style", screen::edit);
     action("Lock WatchLink", this::lock);
     panel.setAlpha(.4f);
     panel.animate().alpha(1).setDuration(170).start();
@@ -195,6 +219,7 @@ public class MainActivity extends PanelActivity {
 
   protected void onResume() {
     super.onResume();
+    screen.resume();
     openingPanel = false;
     if (State.requireUnlock) {
       State.requireUnlock = false;
@@ -208,9 +233,12 @@ public class MainActivity extends PanelActivity {
 
   protected void onStop() {
     super.onStop();
+    screen.stop();
     if (
       unlocked && !picking && !openingPanel && !isChangingConfigurations()
     ) lock();
+    else if (!unlocked && screen.pad == null && State.prefs(this).contains("openingType")) lock();
+    screen.stop();
   }
 
   boolean openingPanel;
@@ -467,6 +495,7 @@ public class MainActivity extends PanelActivity {
     int[] result
   ) {
     super.onRequestPermissionsResult(code, permissions, result);
+    if (code == 81 && result.length > 0 && result[0] == 0) screen.toggle();
     if (
       code == 3 &&
       result.length > 0 &&

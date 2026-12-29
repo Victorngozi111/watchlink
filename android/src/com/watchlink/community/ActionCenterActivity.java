@@ -206,8 +206,8 @@ public class ActionCenterActivity extends PanelActivity {
       dialog.getButton(-1).setOnClickListener(v -> {
         String previous = old.getText().toString(),
           value = next.getText().toString();
-        if (value.length() < 8 || !value.equals(again.getText().toString())) {
-          again.setError("Use 8 or more characters and match both fields");
+        if (value.isEmpty() || !value.equals(again.getText().toString())) {
+          again.setError("Enter the same nonempty password twice");
           return;
         }
         dialog.getButton(-1).setEnabled(false);

@@ -10,10 +10,10 @@ import android.widget.*;
 
 final class Ui {
 
-  static final int BG = Color.rgb(9, 20, 32),
+  static final int BG = Color.rgb(6, 13, 25),
     CARD = Color.rgb(20, 31, 48),
     LINE = Color.rgb(41, 56, 77),
-    GOLD = Color.rgb(91, 234, 192),
+    GOLD = Color.rgb(77, 188, 255),
     TEXT = Color.rgb(238, 243, 251),
     MUTED = Color.rgb(173, 193, 209);
 
@@ -99,7 +99,7 @@ final class Ui {
     tile.setBackground(
       new RippleDrawable(
         ColorStateList.valueOf(0x22ffffff),
-        surface(c, primary ? Color.rgb(15, 57, 57) : CARD, 20),
+        surface(c, primary ? Color.rgb(12, 49, 89) : CARD, 20),
         null
       )
     );
