@@ -97,33 +97,28 @@ function playback(options = {}, record = false) {
   else if (!record && options.dark) args.push("--turn-screen-off");
   return args;
 }
-async function mirror(win, dialog, record, options = {}) {
+async function mirror(win, dialog, record, options = {}, started = ()=>{}, valid = ()=>true) {
   if (session) return "Close the existing mirror window first";
   const exe =
     process.platform === "win32" &&
     fs.existsSync(path.join(process.resourcesPath, "scrcpy", "scrcpy.exe"))
       ? path.join(process.resourcesPath, "scrcpy", "scrcpy.exe")
       : "scrcpy";
-  if (!options.connection || options.connection === "auto") {
+  {
     const adb =
       exe === "scrcpy" ? "adb" : path.join(path.dirname(exe), "adb.exe");
     const output = await require("node:util").promisify(
       require("node:child_process").execFile,
     )(adb, ["devices"], { windowsHide: true, timeout: 8000 });
-    const devices = output.stdout
-      .split(/\r?\n/)
-      .filter((line) => /\sdevice$/.test(line));
-    if (!devices.length) throw Error("Approve USB or wireless debugging first");
-    options = {
-      ...options,
-      connection: devices.some(
-        (line) => !line.includes(":") && !line.includes("_adb-tls-connect"),
-      )
-        ? "usb"
-        : "wifi",
-    };
+    const serials=output.stdout.trim().split(/\r?\n/).filter(s=>/\sdevice$/.test(s)).map(s=>s.split(/\s/)[0]);
+    const wireless=s=>s.includes(":")||s.includes("_adb-tls-connect");
+    const matches=serials.filter(s=>options.connection==="wifi"?wireless(s):options.connection==="usb"?!wireless(s):true);
+    if(!matches.length)throw Error("No approved phone found. Connect USB or wireless debugging and select Automatic.");
+    if(matches.length>1)throw Error("More than one phone or connection found. Leave only the one you want to share.");
+    options={...options,connection:wireless(matches[0])?"wifi":"usb",serial:matches[0]};
   }
   const args = playback(options, record);
+  args.splice(0,1,"--serial="+options.serial);
   let file;
   if (record) {
     const pick = await dialog.showSaveDialog(win, {
@@ -152,7 +147,9 @@ async function mirror(win, dialog, record, options = {}) {
   );
   if (session) return "Close the existing mirror window first";
   return new Promise((resolve) => {
-    const proc = spawn(exe, args, { windowsHide: true, stdio: "ignore" });
+    if(!valid())return resolve("Request expired. Please try again.");
+    const proc = spawn(exe, args, { windowsHide: false, stdio: "ignore" });
+    proc.once("spawn",()=>setTimeout(()=>{if(session===proc)started()},1600));
     session = proc; proc.recording = record;
     proc.once("error", () => {
       if (session === proc) session = null;
@@ -164,7 +161,7 @@ async function mirror(win, dialog, record, options = {}) {
         code
           ? "Check your USB cable and approve debugging on the phone"
           : record
-            ? fs.existsSync(file)
+            ? fs.existsSync(file)&&fs.statSync(file).size>0
               ? "Saved " + file
               : "Recording was not saved"
             : "Mirror closed",

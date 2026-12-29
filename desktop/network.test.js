@@ -72,6 +72,19 @@ test("Pairing requires approval. Revoking the phone stops future requests", asyn
   const inbox = await request("/native/inbox", null, token);
   assert.equal(inbox.code, 200);
   assert.equal(inbox.body.length, 1);
+  const requests=[];
+  link.bridge.clips.request=async (peer,mode,valid)=>{
+    assert(valid());
+    requests.push(mode);
+    return {screen:"idle",message:"Declined"};
+  };
+  for(const mode of ["mirror","record"]){
+    const reply=await request("/native/screen-request",{mode},token);
+    assert.equal(reply.code,200);
+    assert.equal(reply.body.message,"Declined");
+  }
+  assert.deepEqual(requests,["mirror","record"]);
+  assert.equal((await request("/native/screen-request",{mode:"other"},token)).code,403);
   link.bridge.profiles.forget(info.id);
   assert.equal((await request("/native/inbox", null, token)).code, 401);
 });

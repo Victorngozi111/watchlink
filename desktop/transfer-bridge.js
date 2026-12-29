@@ -209,6 +209,13 @@ function createBridge(root, notify = () => {}, controls = {}) {
         await events.wait(req, res, url, peer?.id);
         return true;
       }
+      if(peer && url.pathname==="/native/screen-request" && req.method==="POST"){
+        const {mode}=await bodyJson(req,512);
+        if(peer.id!==selected() || !clips.request || !["mirror","record"].includes(mode)){
+          json(res,403,{error:"Select this phone on the laptop first."});return true;
+        }
+        json(res,200,await clips.request(peer,mode,()=>!res.destroyed && selected()===peer.id));return true;
+      }
       if (peer && url.pathname === "/native/clip" && req.method === "POST") {
         const data = await bodyJson(req, 220000);
         if (data.action === "sync" && clips.exchange) {

@@ -44,9 +44,10 @@ final class PhoneOptions {
         for(int y=-29;y<=29;y+=29){Path wave=new Path();wave.moveTo(-45,y);wave.cubicTo(-12,y-35,12,y+35,45,y);canvas.drawPath(wave,paint);}break;
       case 3:
         canvas.drawCircle(0,0,24,paint);for(int i=0;i<8;i++){canvas.rotate(45);canvas.drawLine(0,40,0,50,paint);}break;
+      case 5:canvas.drawCircle(14,-14,23,paint);canvas.drawRoundRect(-49,2,47,40,18,18,paint);break;
       default:canvas.rotate(-30);canvas.drawCircle(0,0,36,paint);canvas.drawOval(-59,-13,59,13,paint);
     }
-    String[] names={"Torch","Link","Wave","Light","Orbit"};
+    String[] names={"Torch","Link","Wave","Light","Orbit","Weather"};
     if(label.trim().isEmpty())label=names[style];
     ShortcutInfo info=new ShortcutInfo.Builder(a,"watchlink-face")
       .setShortLabel(label).setLongLabel(label+" · WatchLink")

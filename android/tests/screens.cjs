@@ -46,5 +46,20 @@ for(let mode=0;mode<8;mode++){
 run('show(6);show(7)');
 assert.equal(run('root.onpointerdown'),null);
 console.log('All eight opening gestures and listener cleanup passed');
+for(let i=0;i<6;i++){
+ run('show(0)');w.document.querySelectorAll('.mini')[i].click();
+ assert.equal(run('style'),i);assert.equal(w.document.querySelectorAll('[aria-pressed=true]').length,1);
+ run('state.style=style;state.connected=true;show(6)');
+ assert(!w.document.querySelector('#app').textContent.includes('Laptop'));
+ assert.equal(!!w.document.querySelector('.power'),i===0);
+ assert(!w.document.querySelector('#app').innerHTML.includes('undefined'));
+}
+run('show(12);openPage(14);openPage(144)');
+assert.deepEqual(calls.pop(),['requestScreen','mirror']);
+run('show(23);openPage(145)');
+assert.deepEqual(calls.pop(),['requestScreen','record']);
+run('report("screenReply",["record",23,""])');
+assert.match(w.document.querySelector('#screenState').textContent,/Recording/);
+console.log('Six tools, locked privacy and both screen request buttons passed');
 dom.window.close();
 console.log("48 screens, escaped content, timing, three continuous circles and login passed");

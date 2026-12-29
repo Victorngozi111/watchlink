@@ -46,6 +46,30 @@ app
     const {sharing,drop}=require('./sharing');
     const prefs=sharing(app.getPath('userData'),clipboard,()=>link.selected()?.id,tools.screen);
     bridge.clips.exchange=prefs.exchange;
+    let asking=false;
+    bridge.clips.request=async(peer,mode,connected)=>{
+      const answer=message=>({message,screen:tools.screen()});
+      if(asking||tools.screen()!=="idle")return answer("Close the existing session first");
+      asking=true;
+      const until=Date.now()+65000;
+      const valid=()=>connected()&&Date.now()<until&&!win.isDestroyed();
+      try{
+        const record=mode==="record";
+        if(win.isMinimized())win.restore();
+        win.show();win.focus();
+        const ok=await dialog.showMessageBox(win,{
+          title:"WatchLink screen request",message:peer.name+" requested "+(record?"screen recording":"screen mirroring"),
+          detail:"Continue only if you requested this. Connect just the phone you intend to share using USB or wireless debugging. Private app screens can appear black.",
+          buttons:["Decline","Continue"],defaultId:0,cancelId:0
+        });
+        if(ok.response!==1||!valid())return answer("Request declined or expired");
+        let started;
+        const shown=new Promise(r=>started=()=>r(answer("Open the app you want to share")));
+        const done=tools.mirror(win,dialog,record,{connection:"auto",sound:true},started,valid)
+          .then(message=>answer(message||"Cancelled on laptop"),err=>answer(err.message));
+        return await Promise.race([shown,done]);
+      }finally{asking=false}
+    };
     ipcMain.handle("status", () => ({
       ...bridge.status(),
       sharing:prefs.current(link.selected()?.id), screen:tools.screen(),

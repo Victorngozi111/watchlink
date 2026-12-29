@@ -6,7 +6,7 @@ import android.content.pm.*;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.*;
-import android.speech.*;
+
 import android.view.*;
 import android.webkit.*;
 import java.util.*;
@@ -23,7 +23,7 @@ public class MainActivity extends PanelActivity {
   int session;
   long retry;
   Scanner scanner;
-  SpeechRecognizer speech;
+
   LockScreen torch;
   PhoneOptions options;
   List<JSONObject> nearby = new ArrayList<>();
@@ -88,14 +88,14 @@ public class MainActivity extends PanelActivity {
     if(i.getBooleanExtra("open_tools",false)&&!unlocked){shortcut=true;lock();}
   }
   protected void onResume(){
-    super.onResume();visible=true;torch.resume();view.postDelayed(poll,1500);
+    super.onResume();visible=true;VoiceService.front=new java.lang.ref.WeakReference<>(this);VoiceService.report();torch.resume();view.postDelayed(poll,1500);
     if(ready&&unlocked)emit("status",LinkService.connected);
     if(ready&&!unlocked&&shortcut)lock();
   }
   protected void onPause(){
     visible=false;view.removeCallbacks(poll);
     if(scanner!=null)scanner.dialog.dismiss();
-    if(speech!=null){stopVoice();if(unlocked)emit("page",24);}
+
     super.onPause();
   }
   protected void onStop(){
@@ -117,8 +117,8 @@ public class MainActivity extends PanelActivity {
   void fail(String msg,int page){emit("fail",args(msg,page));}
   void init(int page){
     try{
-      JSONObject s=new JSONObject().put("unlocked",unlocked).put("configured",prefs.contains("openingType"))
-        .put("biometric",prefs.getBoolean("biometric",false)).put("light",torch.on).put("connected",LinkService.connected)
+      JSONObject s=new JSONObject().put("voice",VoiceService.status()).put("unlocked",unlocked).put("configured",prefs.contains("openingType"))
+        .put("biometric",prefs.getBoolean("biometric",false)).put("light",torch.on).put("connected",unlocked&&LinkService.connected)
         .put("style",prefs.getInt("face",0)).put("type",prefs.getInt("openingType",5))
         .put("count",prefs.getInt("openingCount",3)).put("seconds",Math.max(5,prefs.getInt("openingTime",9)))
         .put("name",unlocked?prefs.getString("displayName",Build.MODEL):Build.MODEL);
@@ -181,6 +181,13 @@ public class MainActivity extends PanelActivity {
       case "lock":lock();return;
       case "exit":finish();return;
       case "hint":hint(a.getString(1));return;
+      case "voiceOff":stopVoice();return;
+      case "weather":
+        if(!unlocked&&prefs.getInt("face",0)==5){
+          try{startActivity(new Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY,"weather forecast"));}
+          catch(ActivityNotFoundException ex){hint("No search app installed");}
+        }
+        return;
       case "torch":
         if(checkSelfPermission(android.Manifest.permission.CAMERA)!=0){
           if(!a.optBoolean(1))emit("page",5);
@@ -198,6 +205,17 @@ public class MainActivity extends PanelActivity {
         else options.biometric(true);
         break;
       case "syncSetting":options.setSync(a.getBoolean(1));break;
+      case "requestScreen":{
+        String mode=a.getString(1);
+        if(!mode.equals("mirror")&&!mode.equals("record"))return;
+        int page=mode.equals("record")?23:14;
+        JSONObject peer=new JSONObject(prefs.getString("pairing",""));
+        work(()->Peers.post(this,peer,"/native/screen-request",new JSONObject().put("mode",mode)),raw->{
+          JSONObject reply=(JSONObject)raw;
+          emit("screenReply",args(reply.optString("screen","unknown"),page,reply.optString("message")));
+        },page);
+        break;
+      }
       case "watchScreen":options.checkScreen=a.getBoolean(1);if(options.checkScreen)options.poll(true);break;
       case "pin":options.pin(a.getInt(1),a.getString(2));break;
       case "status":emit("status",LinkService.connected);break;
@@ -418,9 +436,9 @@ public class MainActivity extends PanelActivity {
       JSONObject rule=new JSONObject().put("phrase",phrase).put("action",action);
       if(i<0)rows.put(rule);else rows.put(i,rule);
     }
-    Actions.save(this,rows);emit("rules",rows);
+    Actions.save(this,rows);if(VoiceService.active!=null){stopVoice();hint("Restart listening to use the new phrases");}emit("rules",rows);
   }
-  void stopVoice(){if(speech!=null){speech.destroy();speech=null;}}
+  void stopVoice(){stopService(new Intent(this,VoiceService.class));}
   void receive(){transfer(()->Transfers.receive(this));}
   public void onRequestPermissionsResult(int code,String[] names,int[] results){
     super.onRequestPermissionsResult(code,names,results);
@@ -428,7 +446,7 @@ public class MainActivity extends PanelActivity {
     if(code==81){if(allowed)torch.toggle();else emit("page",47);}
     if(!unlocked)return;
     if(code==71){if(allowed)scan();else fail("Use the six digits instead",9);}
-    if(code==3){if(allowed)speak();else emit("page",24);}
+    if(code==3||code==82){if(allowed)speak();else fail("Allow microphone and notification access to start hands-free mode",24);}
     if(code==4&&!allowed)hint("Notifications are off");
   }
 
@@ -539,61 +557,17 @@ public class MainActivity extends PanelActivity {
     audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, key));
   }
 
-  void speak() {
-    if (
-      Build.VERSION.SDK_INT < 31 ||
-      !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
-    ) {
-      emit("page",24);hint("Offline speech unavailable. Type a command instead");
-      return;
+  void speak(){
+    if(!visible||!unlocked)return;
+    if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0){
+      requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},82);return;
     }
-    if (checkSelfPermission("android.permission.RECORD_AUDIO") != 0) {
-      requestPermissions(new String[] { "android.permission.RECORD_AUDIO" }, 3);
-      return;
+    if(checkSelfPermission("android.permission.RECORD_AUDIO")!=0){
+      requestPermissions(new String[]{"android.permission.RECORD_AUDIO"},3);return;
     }
-    if (speech != null) speech.destroy();
-    speech = SpeechRecognizer.createOnDeviceSpeechRecognizer(this);
-    speech.setRecognitionListener(
-      new RecognitionListener() {
-        public void onReadyForSpeech(Bundle b) {
-          State.message(MainActivity.this, "Listening for one command");
-        }
-
-        public void onResults(Bundle b) {
-          if(!unlocked||speech==null)return;
-          emit("page",24);
-          ArrayList<String> matches = b.getStringArrayList(
-            SpeechRecognizer.RESULTS_RECOGNITION
-          );
-          if (matches != null && !matches.isEmpty()) execute(matches.get(0));
-        }
-
-        public void onError(int code) {
-          if(!unlocked||speech==null)return;
-          emit("page",24);
-          hint("Try again or type a command");
-        }
-
-        public void onBeginningOfSpeech() {}
-
-        public void onEndOfSpeech() {}
-
-        public void onRmsChanged(float f) {}
-
-        public void onBufferReceived(byte[] b) {}
-
-        public void onPartialResults(Bundle b) {}
-
-        public void onEvent(int i, Bundle b) {}
-      }
-    );
-    speech.startListening(
-      new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-        .putExtra(
-          RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-          RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-        )
-        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
-    );
+    try{
+      startForegroundService(new Intent(this,VoiceService.class));
+      emit("page",24);
+    }catch(RuntimeException e){fail("Could not start voice controls. Check microphone access.",24);}
   }
 }

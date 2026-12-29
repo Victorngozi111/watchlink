@@ -1,21 +1,27 @@
-# Android 1.5 preview
+# Android 1.6 preview
 
-Install the signed update over the existing Community app to keep pairing and settings.
+Install over the previous Community app. In Settings, choose Start screen and tap an icon. Save it, then lock WatchLink to try it. The blue link opens authentication. Wave is a breathing guide, Light lights the screen and Orbit shows the time. Weather opens a search in your browser. The original WatchLink launcher entry stays visible.
 
-Choose a look and set a password. Practise the gesture before saving it. A circle can continue into the next turn without lifting your finger. The timer starts on contact and allows at least five seconds.
+The gesture opens your password prompt. If you forget it, tap Unlock. A circle can continue into the next turn without lifting your finger.
 
-Forgot the gesture? Hold the WatchLink launcher icon and choose Unlock. Your password is still required.
+## Voice
 
-Use Settings to change your gesture, look or password. Tap a phrase in Commands to edit it. Choose Screen on your laptop to mirror or record. Smooth playback is under Playback. Check the laptop window status on your phone while connected.
+In Commands, choose Hands-free listening, then Start listening. Approve the microphone and notifications. The first start prepares the offline English model. Try “next song”, “pause music”, “volume down” or “hey chat”. Say “stop listening” or use Stop in the notification. No audio is saved or uploaded by the voice service.
+
+Anyone nearby can trigger a phrase. Android may require tapping a notification to launch an app. Lock WatchLink locks the app only. Stopping the service or force stopping the app ends listening. Reopen the app to restart it.
+
+## Screen sharing
+
+Open the 1.6 desktop app. Pair and select your phone. Approve one USB or wireless debugging connection. On the unlocked phone, choose Mirror screen or Record screen and send a request. Approve on your laptop. Recording requires a save location and confirmation. Open the app you want to share. WatchLink’s private screens can appear black. Close the video window to finish.
 
 ## Sharing
 
-Select a paired phone in the desktop app. In Files, enable Send drops automatically to skip confirmation for this phone. Drop files anywhere in the window. Enable Background transfers on Android for unattended delivery.
+In Files, enable automatic drops for the selected phone to skip confirmation. Enable Background transfers on Android for unattended delivery.
 
-For text, enable Automatic in Clipboard on both devices. Keep WatchLink unlocked and in focus on Android. New text may include private information. Choose Ask first on either device to return to manual sharing.
+To share text, enable Automatic in Clipboard on both devices. Keep WatchLink unlocked and in focus on Android. New text may include private information. Choose Ask first on either device to return to manual sharing.
 
-In Settings, choose Start screen to add a named Android shortcut. The app drawer entry stays WatchLink. Biometric unlock uses the phone’s supported strong biometrics and needs Android approval.
+## Local build
 
-## Testing
+Set WATCHLINK_VOICE_DEPS to a folder containing vosk.aar, jna.aar and model.zip (Vosk small English US 0.15). The build verifies each SHA-256 digest. The offline packages are not in this repository. Use the signed build workflow with a private keystore for updates.
 
-The app bundles the interface from assets. Run node tests/screens.cjs with jsdom 20 installed in a parent node_modules directory. These checks simulate gestures and exercise page rendering. Confirm pairing, permission prompts, transfer recovery and clipboard exchange on hardware before release.
+Run node tests/screens.cjs with jsdom 20 in a parent node_modules directory. These tests simulate touches. Verify microphone recognition and playback with real hardware before release.
