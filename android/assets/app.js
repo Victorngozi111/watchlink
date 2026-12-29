@@ -6,11 +6,11 @@ const val=id=>$(id)?.value||'';
 const input=(id,label,value='',kind='text')=>'<input autocomplete="off" autocapitalize="off" spellcheck="false" id="'+id+'" type="'+kind+'" placeholder="'+label+'" aria-label="'+label+'" value="'+safe(value)+'">';
 const pass=(id,label)=>input(id,label,'','password');
 const step=(label,key,v)=>'<div class="step"><b>'+label+'</b><button onclick="change('+key+',-1)">−</button><strong>'+v+'</strong><button onclick="change('+key+',1)">+</button></div>';
-let shortcut='',live=false,screenState='unknown',state={}, laptop='', device='', timer, rules=[], rule=-1, phrase='', action='play', apps=[], startPage=0;
+let live=false,screenState='unknown',state={}, laptop='', device='', timer, rules=[], rule=-1, phrase='', action='play', apps=[], startPage=0;
 let isImage=false,clipboard='', draft='', file='', nearby=[], chosen=0, scanCode='', jobs=[], active=false;
 const actions={play:'Play music',pause:'Pause music',next:'Next track',previous:'Previous track',volume_up:'Turn up volume',volume_down:'Turn down volume',send:'Send files',receive:'Receive files',history:'Transfer history',lock:'Lock WatchLink',app:'Open an app'};
 function init(s,n){
-  state=s; shortcut=s.shortcut||"";live=false;screenState="unknown"; laptop=safe(s.laptop||'My laptop'); device=s.name;
+  state=s; live=false;screenState="unknown"; laptop=safe(s.laptop||'My laptop'); device=s.name;
   style=s.style; type=s.type; count=s.count; seconds=Math.max(5,s.seconds);
   rules=s.rules||[];startPage=n;light=s.light;
   if(!s.unlocked){clipboard=draft=file=phrase=scanCode='';jobs=[];nearby=[];apps=[];active=false}
@@ -39,19 +39,19 @@ function show(n,html){
 }
 
 function pickFace(i){
- device=val('device');style=i;shortcut='';show(0)
+ device=val('device');style=i;show(0)
 }
 function lockFace(){
  const kind=state.style;
  const faces=[
  '<button class="power '+(light?'lit':'')+'" aria-label="Toggle flashlight" onclick="powerClick(event)">'+I('Power')+'</button><h2 id="light">'+(light?'Torch on':'Torch off')+'</h2>',
- hero('Link2')+btn('Unlock WatchLink',7,'LockKeyhole'),
+ hero('Link2'),
  '<div class="breathe"></div><h2 id="breath">Breathe in</h2>'+p('Follow the blue circle'),
  '<button class="lightPanel" onclick="togglePanel(this)">Tap to dim</button>',
  '<div id="clock"></div>'+p(new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})),
  hero('CloudSun')+p('See the forecast in your browser.')+btn('Open weather search',147,'CloudSun')
  ];
- return '<div class="faceBody">'+h(names[kind])+faces[kind]+'</div><div class="faceFooter">'+(state.voice&&state.voice!=='Off'?sub('Stop listening',136):'')+(kind===1?'':'<button class="sub" aria-label="Unlock WatchLink" onclick="openPage(7)">'+I('Link2')+' WatchLink</button>')+'</div>';
+ return '<div class="faceBody">'+h(names[kind])+faces[kind]+'</div>';
 }
 function togglePanel(b){
  const dim=b.textContent==='Tap to dim';
@@ -74,7 +74,7 @@ function voiceButton(){
 }
 function layout(n){
  switch(n){
- case 0:return phoneTop(state.unlocked?27:-1)+h('Make it yours')+p('Choose a tool to use while WatchLink is locked.')+mid(hero(styles[style])+'<h2>'+names[style]+'</h2>')+'<div class="pair">'+styles.map((k,i)=>'<button aria-label="'+names[i]+'" class="mini" aria-pressed="'+(i===style)+'" onclick="pickFace('+i+')">'+I(k)+'</button>').join('')+'</div>'+input('device','Device name',device)+(state.unlocked?p('Home screen shortcut')+input('shortcut','Shortcut name',shortcut||names[style])+btn('Save and add shortcut',138)+sub('Save without shortcut',100):btn('Continue',100));
+ case 0:return phoneTop(state.unlocked?27:-1)+h('Make it yours')+p('Choose a tool to use while WatchLink is locked.')+mid(hero(styles[style])+'<h2>'+names[style]+'</h2>')+'<div class="pair">'+styles.map((k,i)=>'<button aria-label="'+names[i]+'" class="mini" aria-pressed="'+(i===style)+'" onclick="pickFace('+i+')">'+I(k)+'</button>').join('')+'</div>'+input('device','Device name',device)+btn(state.unlocked?'Save':'Continue',100);
  case 1:return page('Set a password',hero('KeyRound')+pass('pw','Password')+pass('confirm','Confirm password')+p('Any character works. Longer passwords are harder to guess.')+end+btn('Continue',101),0);
  case 2:return page('Choose a gesture','<div class="tiles tight">'+types.map((t,i)=>'<button class="tile '+(i===type?'chosen':'')+'" onclick="choose('+i+')">'+I(symbols[i])+t+'</button>').join('')+'</div>'+step('Repeats',0,count)+step('Time limit',1,seconds+' s')+p('Take up to '+seconds+' seconds for all '+count+' repeats.')+end+btn('Practise',3),state.configured?27:12);
  case 3:return page('Try it now',p(type===5?'Draw circles in either direction. You can keep your finger down.':types[type]+' '+count+' times in the area below.')+'<div id="practice" class="pad center grow"><div class="circle">'+I(symbols[type])+'</div><h2 id="progress">0 of '+count+'</h2>'+p('Start when you’re ready')+'</div>'+sub('Change gesture',2),2);
@@ -95,10 +95,10 @@ function layout(n){
  case 21:return page('Clipboard',p('Share text and images with '+laptop)+ '<div class="tiles">'+tile('RotateCw','Automatic',140,state.autoClip?'chosen':'')+tile('Check','Ask first',141,state.autoClip?'':'chosen')+'</div><p id="syncStatus">'+syncLabel()+'</p>'+cell('Copy','Send clipboard',115,'Review before sending')+cell('Download','Copy from laptop',116)+cell('Text','Type a message',35));
  case 22:return page('Photo backup',mid(hero('Image')+p(state.backup?'New photos go to '+laptop+'.':'Send new photos from a folder you choose to '+laptop+'.'))+cell('Folder',state.backup?'Stop backup':'Choose folder',state.backup?117:118)+sub('Cancel',15),15);
  case 23:return screenPanel(true);
- case 24:return phoneTop(12,true)+h('Voice commands')+voiceButton()+p('Try “back”, “home”, “minimize”, “next song” or “Hey Chat”. Say “stop listening” to finish.')+cell('Plus','Add command',120)+cell('AppWindow','Open an app',121)+tabs(24)+rules.map((r,i)=>cell('Music',safe(r.phrase),2000+i,safe(actions[r.action]||r.action.slice(4)))).join('');
+ case 24:return phoneTop(12,true)+h('Voice commands')+voiceButton()+p('Try “back”, “home”, “minimize”, “lock phone”, “next song” or “Hey Chat”. Say “stop listening” to finish.')+cell('Plus','Add command',120)+cell('AppWindow','Open an app',121)+tabs(24)+rules.map((r,i)=>cell('Music',safe(r.phrase),2000+i,safe(actions[r.action]||r.action.slice(4)))).join('');
  case 25:return page(rule<0?'New command':'Edit command',p('When I say')+input('phrase','Your phrase',phrase)+p('Do this')+cell('Music',safe(actions[action]||action.slice(4)),40)+end+btn('Save command',122)+(rule>=0?sub('Delete command',123):'')+sub('Cancel',24),24);
  case 26:return page('Choose an app',input('search','Search apps')+'<div id="apps" class="body" style="height:auto">'+appList('')+'</div>',25);
- case 27:return phoneTop(12)+h('Settings')+cell('Fingerprint','Fingerprint or face unlock',142,state.biometric?'On · opens automatically':'Off · tap to set up')+cell('Laptop','My devices',30)+cell('Fingerprint','Opening gesture',2)+cell('Palette','Start screen',0)+cell('KeyRound','Change password',28)+cell('Bell','Background transfers',41)+cell('Info','Help and privacy',29)+sub('Lock now',6)+tabs(27);
+ case 27:return phoneTop(12)+h('Settings')+cell('Fingerprint','Fingerprint or face unlock',142,state.biometric?'On · opens automatically':'Off · tap to set up')+cell('Laptop','My devices',30)+cell('Fingerprint','Opening gesture',2)+cell('Palette','Start screen',0)+cell('AppWindow','App icon and name',150)+cell('LockKeyhole','Lock phone by voice',151,state.phoneLock?'Enabled':'Off')+cell('KeyRound','Change password',28)+cell('Bell','Background transfers',41)+cell('Info','Help and privacy',29)+sub('Lock now',6)+tabs(27);
  case 28:return page('Change password',pass('old','Current password')+pass('pw','New password')+pass('confirm','Confirm new password')+p('Use a longer password for better protection.')+end+btn('Save password',124),27);
  case 29:return page('Help and privacy',p('WatchLink connects your phone and laptop on the same local network.')+cell('Camera','Camera and flash',10)+cell('Mic','Microphone',38)+cell('Folder','Files and photos',22)+cell('Bell','Notifications',41)+end+p('Forgot the gesture? Hold the WatchLink icon and choose Unlock.'),27);
  case 30:return page('My devices',(state.laptop?cell('Laptop',laptop,12,state.connected?'Connected':'Paired')+cell('RefreshCw','Reconnect',125):'')+cell('ScanLine','Pair another laptop',9)+cell('Laptop','Nearby and saved',105)+(state.laptop?sub('Forget this laptop',42):''),27);
@@ -139,7 +139,7 @@ function openPage(n){
  case 0:if(current===27){style=state.style;device=state.name}break;
  case 12:if(current===2&&!state.configured)return ask('lock');break;
  case 40:phrase=val('phrase');break;
- case 138:case 100:device=val('device').trim().slice(0,50)||'My phone';return state.unlocked?ask('style',style,device,n===138,val('shortcut').trim().slice(0,36)):show(1);
+ case 100:device=val('device').trim().slice(0,50)||'My phone';return state.unlocked?ask('style',style,device):show(1);
  case 101:case 124:{
   const pw=val('pw'),old=val('old');
   if(!pw||pw!==val('confirm'))return ask('hint','Enter the same password twice');
@@ -183,6 +183,11 @@ function openPage(n){
  case 141:return ask('syncSetting',false);
  case 142:return show(142,page('Fingerprint or face',mid(hero('Fingerprint')+p('Android checks your identity after the opening gesture. You can still use your password.'))+(state.biometric?btn('Turn off',148):btn('Enable strong biometrics',148)+sub('Allow standard face unlock too',149))+sub('Cancel',27),27));
  case 148:case 149:return ask('toggleBio',n===149);
+ case 150:return show(150,page('App icon and name',p('Choose how this app appears in your Android launcher.')+['WatchLink',...names].map((label,i)=>cell(i===0?'Link2':styles[i-1],label,160+i,i===(state.launcher||0)?'Selected':'')).join(''),27));
+ case 151:return show(151,page('Lock phone by voice',p('Say “lock phone” while hands-free listening is on. Android asks you to grant permission to lock this device.')+btn(state.phoneLock?'Manage in Android settings':'Enable in Android',152)+sub('Back to Settings',27),27));
+ case 152:return ask('phoneLock');
+ case 160:case 161:case 162:case 163:case 164:case 165:case 166:
+  return ask('launcher',n-160);
  case 147:return ask('weather');
  case 144:case 145:
    if(!state.laptop)return show(9);

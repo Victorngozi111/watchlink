@@ -3,8 +3,6 @@ package com.watchlink.community;
 import android.app.*;
 import android.content.*;
 import android.content.pm.*;
-import android.graphics.*;
-import android.graphics.drawable.Icon;
 import android.hardware.biometrics.*;
 import android.os.*;
 import org.json.*;
@@ -22,44 +20,41 @@ final class PhoneOptions {
     a=owner;
     cm=a.getSystemService(ClipboardManager.class);
   }
-  void pin(int style,String label){
-    ShortcutManager manager=a.getSystemService(ShortcutManager.class);
-    if(!manager.isRequestPinShortcutSupported()){a.hint("This launcher doesn’t support shortcuts");return;}
-    Bitmap bitmap=Bitmap.createBitmap(192,192,Bitmap.Config.ARGB_8888);
-    Canvas canvas=new Canvas(bitmap);
-    Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-    paint.setShader(new LinearGradient(0,0,180,192,0xff1abfff,0xff0048df,Shader.TileMode.CLAMP));
-    canvas.drawRoundRect(0,0,192,192,46,46,paint);
-    paint.setShader(null);paint.setColor(Color.WHITE);paint.setStrokeWidth(9);paint.setStyle(Paint.Style.STROKE);
-    paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
-    canvas.translate(96,96);
-    switch(style){
-      case 0:
-        Path torch=new Path();torch.moveTo(-30,-47);torch.lineTo(30,-47);torch.lineTo(30,-18);torch.lineTo(16,-4);
-        torch.lineTo(16,44);torch.lineTo(-16,44);torch.lineTo(-16,-4);torch.lineTo(-30,-18);torch.close();
-        canvas.drawPath(torch,paint);canvas.drawLine(-30,-29,30,-29,paint);canvas.drawPoint(0,12,paint);break;
-      case 1:
-        canvas.rotate(-35);canvas.drawRoundRect(-53,-20,0,20,19,19,paint);canvas.drawRoundRect(0,-20,53,20,19,19,paint);break;
-      case 2:
-        for(int y=-29;y<=29;y+=29){Path wave=new Path();wave.moveTo(-45,y);wave.cubicTo(-12,y-35,12,y+35,45,y);canvas.drawPath(wave,paint);}break;
-      case 3:
-        canvas.drawCircle(0,0,24,paint);for(int i=0;i<8;i++){canvas.rotate(45);canvas.drawLine(0,40,0,50,paint);}break;
-      case 5:canvas.drawCircle(14,-14,23,paint);canvas.drawRoundRect(-49,2,47,40,18,18,paint);break;
-      default:canvas.rotate(-30);canvas.drawCircle(0,0,36,paint);canvas.drawOval(-59,-13,59,13,paint);
+  private static final String[] LAUNCHERS = {
+    "Default", "Torch", "Link", "Wave", "Light", "Orbit", "Weather"
+  };
+
+  int launcherStyle() {
+    PackageManager pm = a.getPackageManager();
+    for (int i = 0; i < LAUNCHERS.length; i++) {
+      if (pm.getComponentEnabledSetting(launcher(i)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) return i;
     }
-    String[] names={"Torch","Link","Wave","Light","Orbit","Weather"};
-    if(label.trim().isEmpty())label=names[style];
-    ShortcutInfo info=new ShortcutInfo.Builder(a,"watchlink-face")
-      .setShortLabel(label).setLongLabel(label+" · WatchLink")
-      .setIcon(Icon.createWithBitmap(bitmap))
-      .setIntent(new Intent(a,MainActivity.class).setAction(Intent.ACTION_VIEW)).build();
-    boolean pinned=false;
-    for(ShortcutInfo s:manager.getPinnedShortcuts())if("watchlink-face".equals(s.getId()))pinned=true;
-    if(pinned){
-      a.hint(manager.updateShortcuts(Collections.singletonList(info))?"Shortcut updated":"Try again later");
-    }else if(!manager.requestPinShortcut(info,null))a.hint("Your launcher declined the shortcut");
-    a.prefs.edit().putString("shortcutLabel",label).apply();
+    return 0;
   }
+
+  private ComponentName launcher(int index) {
+    return new ComponentName(a, a.getPackageName() + ".Launcher" + LAUNCHERS[index]);
+  }
+
+  void changeLauncher(int index) {
+    if (index < 0 || index >= LAUNCHERS.length) return;
+    PackageManager pm = a.getPackageManager();
+    if (Build.VERSION.SDK_INT >= 33) {
+      List<PackageManager.ComponentEnabledSetting> settings = new ArrayList<>();
+      for (int i = 0; i < LAUNCHERS.length; i++) {
+        int state = i == index ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+          : PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
+        settings.add(new PackageManager.ComponentEnabledSetting(launcher(i), state, PackageManager.DONT_KILL_APP));
+      }
+      pm.setComponentEnabledSettings(settings);
+    } else {
+      pm.setComponentEnabledSetting(launcher(index), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
+      for (int i = 0; i < LAUNCHERS.length; i++) {
+        if (i != index) pm.setComponentEnabledSetting(launcher(i), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+      }
+    }
+  }
+
   boolean available(int kind){
     return a.getSystemService(BiometricManager.class).canAuthenticate(kind)==BiometricManager.BIOMETRIC_SUCCESS;
   }

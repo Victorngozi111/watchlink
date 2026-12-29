@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.watchlink.community" android:versionCode="24" android:versionName="1.8">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.watchlink.community" android:versionCode="25" android:versionName="1.9">
   <uses-permission android:name="android.permission.CAMERA"/>
   <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
   <uses-feature android:name="android.hardware.camera" android:required="false"/>
@@ -15,13 +15,36 @@
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
   <uses-permission android:name="android.permission.WAKE_LOCK"/>
   <application android:label="WatchLink" android:icon="@drawable/watchlink" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:extractNativeLibs="true" android:supportsRtl="true">
-    <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize">
+    <activity android:name=".MainActivity" android:exported="false" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize"/>
+    <activity-alias android:name=".LauncherDefault" android:targetActivity=".MainActivity" android:enabled="true" android:exported="true" android:icon="@drawable/watchlink" android:label="WatchLink">
       <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
-    </activity>
+    </activity-alias>
+    <activity-alias android:name=".LauncherTorch" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/launcher_torch" android:label="Torch">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity-alias>
+    <activity-alias android:name=".LauncherLink" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/launcher_link" android:label="Link">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity-alias>
+    <activity-alias android:name=".LauncherWave" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/launcher_wave" android:label="Wave">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity-alias>
+    <activity-alias android:name=".LauncherLight" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/launcher_light" android:label="Light">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity-alias>
+    <activity-alias android:name=".LauncherOrbit" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/launcher_orbit" android:label="Orbit">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity-alias>
+    <activity-alias android:name=".LauncherWeather" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/launcher_weather" android:label="Weather">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity-alias>
     <activity android:name=".DevicesActivity" android:exported="false"/>
     <activity android:name=".ActionCenterActivity" android:exported="false"/>
     <activity android:name=".TransferHistoryActivity" android:exported="false"/>
     <provider android:name=".ImageClipboard" android:authorities="com.watchlink.community.images" android:exported="false" android:grantUriPermissions="true"/>
+    <receiver android:name=".PhoneLock" android:permission="android.permission.BIND_DEVICE_ADMIN" android:exported="true" android:label="WatchLink phone lock">
+      <meta-data android:name="android.app.device_admin" android:resource="@xml/phone_lock"/>
+      <intent-filter><action android:name="android.app.action.DEVICE_ADMIN_ENABLED"/></intent-filter>
+    </receiver>
     <service android:name=".VoiceService" android:exported="false" android:foregroundServiceType="microphone"/>
     <service android:name=".LinkService" android:exported="false" android:foregroundServiceType="connectedDevice"/>
   </application>

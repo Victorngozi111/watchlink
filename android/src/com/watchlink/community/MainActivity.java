@@ -69,12 +69,7 @@ public class MainActivity extends PanelActivity {
       String html=asset("index.html").replace("<script src=\"app.js\"></script>","<script>"+asset("app.js")+"</script>");
       view.loadDataWithBaseURL("https://watchlink.invalid/",html,"text/html","UTF-8",null);
     } catch(Exception e){State.message(this,"Could not load WatchLink");finish();}
-    try {
-      ShortcutInfo unlock=new ShortcutInfo.Builder(this,"unlock")
-        .setShortLabel("Unlock").setIcon(android.graphics.drawable.Icon.createWithResource(this,R.drawable.torch))
-        .setIntent(new Intent(this,MainActivity.class).setAction(Intent.ACTION_VIEW).putExtra("open_tools",true)).build();
-      getSystemService(ShortcutManager.class).setDynamicShortcuts(Collections.singletonList(unlock));
-    } catch(Exception ignored){}
+    getSystemService(ShortcutManager.class).removeDynamicShortcuts(Collections.singletonList("unlock"));
   }
 
   String asset(String path)throws Exception{
@@ -124,7 +119,7 @@ public class MainActivity extends PanelActivity {
         .put("count",prefs.getInt("openingCount",3)).put("seconds",Math.max(5,prefs.getInt("openingTime",9)))
         .put("name",unlocked?prefs.getString("displayName",Build.MODEL):Build.MODEL);
       if(unlocked){
-        s.put("autoClip",options.enabled()).put("shortcut",prefs.getString("shortcutLabel","")).put("rules",Actions.rules(this)).put("auto",prefs.getBoolean("autoReceive",false)).put("backup",prefs.contains("photoTree"));
+        s.put("autoClip",options.enabled()).put("launcher",options.launcherStyle()).put("phoneLock",PhoneLock.isEnabled(this)).put("rules",Actions.rules(this)).put("auto",prefs.getBoolean("autoReceive",false)).put("backup",prefs.contains("photoTree"));
         if(paired())s.put("laptop",new JSONObject(prefs.getString("pairing","")).optString("name","Laptop"));
       }
       emit("init",args(s,page));
@@ -225,9 +220,17 @@ public class MainActivity extends PanelActivity {
         break;
       }
       case "watchScreen":options.checkScreen=a.getBoolean(1);if(options.checkScreen)options.poll(true);break;
-      case "pin":options.pin(a.getInt(1),a.getString(2));break;
+      case "launcher":
+        options.changeLauncher(a.getInt(1));
+        init(27);
+        break;
+      case "phoneLock":
+        startActivity(PhoneLock.isEnabled(this)
+          ? new Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)
+          : PhoneLock.approval(this));
+        break;
       case "status":emit("status",LinkService.connected);break;
-      case "style":prefs.edit().putInt("face",a.getInt(1)).putString("displayName",a.getString(2)).apply();if(a.optBoolean(3))options.pin(a.getInt(1),a.optString(4));init(27);break;
+      case "style":prefs.edit().putInt("face",a.getInt(1)).putString("displayName",a.getString(2)).apply();init(27);break;
       case "gesture":
         int k=a.getInt(1),n=a.getInt(2),s=a.getInt(3);
         if(k<0||k>7||n<1||n>10||s<5||s>60)throw new IllegalArgumentException();

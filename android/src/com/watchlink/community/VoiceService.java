@@ -76,6 +76,8 @@ public final class VoiceService extends Service implements RecognitionListener {
       rules.putIfAbsent("home","home");
       rules.putIfAbsent("go home","home");
       rules.putIfAbsent("minimize","minimize");
+      rules.put("lock phone", "phone_lock");
+      rules.put("lock my phone", "phone_lock");
       rules.put("stop listening","stop");
       worker.execute(this::prepare);
     }catch(RuntimeException e){fail("Open WatchLink and allow microphone access");}
@@ -125,6 +127,10 @@ public final class VoiceService extends Service implements RecognitionListener {
       String id=rules.get(CommandIndex.clean(heard));
       if(id==null||SystemClock.elapsedRealtime()-last<850)return;
       last=SystemClock.elapsedRealtime();
+      if ("phone_lock".equals(id)) {
+        if (!PhoneLock.lock(this)) State.message(this, "Enable Lock phone in WatchLink settings first");
+        return;
+      }
       if("stop".equals(id)){stopSelf();return;}
       MainActivity a=front.get();
       boolean visible=a!=null&&a.visible&&a.hasWindowFocus()&&a.unlocked;
