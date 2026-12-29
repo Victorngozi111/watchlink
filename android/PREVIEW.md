@@ -1,6 +1,6 @@
 # Android 1.6 preview
 
-Install over the previous Community app. In Settings, choose Start screen and tap an icon. Save it, then lock WatchLink to try it. The blue link opens authentication. Wave is a breathing guide, Light lights the screen and Orbit shows the time. Weather opens a search in your browser. The original WatchLink launcher entry stays visible.
+Install over the previous Community app. In Settings, open Start screen and icon. Pick a design and save it to update the screen, launcher name and icon together. Tap the title to unlock. Wave is a breathing guide, Light lights the screen and Orbit shows the time. Weather opens a search in your browser. Choose Link to restore the original WatchLink icon. To enable phone locking, open Voice commands and choose Lock phone by voice.
 
 The gesture opens your password prompt. If you forget it, tap Unlock. A circle can continue into the next turn without lifting your finger.
 

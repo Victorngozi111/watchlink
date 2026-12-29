@@ -43,6 +43,7 @@ public class MainActivity extends PanelActivity {
 
   protected void onCreate(Bundle b) {
     super.onCreate(b);
+    if(android.os.Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::onBackPressed);
     prefs=State.prefs(this);
     torch=new LockScreen(this);options=new PhoneOptions(this);
     shortcut=getIntent().getBooleanExtra("open_tools",false);
@@ -111,11 +112,17 @@ public class MainActivity extends PanelActivity {
   JSONArray args(Object... values){JSONArray arr=new JSONArray();for(Object v:values)arr.put(v);return arr;}
   void hint(String message){State.message(this,message);}
   void fail(String msg,int page){emit("fail",args(msg,page));}
+  private void applyAppearance(int face){
+    if(face<0 || face>5)throw new IllegalArgumentException("Unknown start screen");
+    int target=face==1?0:face+1;
+    if(options.launcherStyle()!=target)options.changeLauncher(target);
+  }
+
   void init(int page){
     try{
       JSONObject s=new JSONObject().put("voice",VoiceService.status()).put("unlocked",unlocked).put("configured",prefs.contains("openingType"))
         .put("biometric",prefs.getBoolean("biometric",false)).put("light",torch.on).put("connected",unlocked&&LinkService.connected)
-        .put("style",prefs.getInt("face",0)).put("type",prefs.getInt("openingType",5))
+        .put("faceTitle",prefs.getString("faceTitle","")).put("style",prefs.getInt("face",0)).put("type",prefs.getInt("openingType",5))
         .put("count",prefs.getInt("openingCount",3)).put("seconds",Math.max(5,prefs.getInt("openingTime",9)))
         .put("name",unlocked?prefs.getString("displayName",Build.MODEL):Build.MODEL);
       if(unlocked){
@@ -149,9 +156,10 @@ public class MainActivity extends PanelActivity {
           if(!correct){retry=SystemClock.elapsedRealtime()+1200;if(change)fail("Current password didn’t match",28);else emit("page",44);return;}
           if(hash!=null){
             SharedPreferences.Editor e=prefs.edit().putString("toolsPassword",hash);
-            if(create)e.putInt("face",a.optInt(3)).putString("displayName",a.optString(4));
+            if(create)e.putInt("face",a.optInt(3)).putString("displayName",a.optString(4)).putString("faceTitle",a.optString(5));
             if(!e.commit()){fail("Couldn’t save the password",change?28:1);return;}
           }
+          if(create)applyAppearance(a.optInt(3));
           unlocked=true;
           LinkService.ensure(this);
           init(change?27:!prefs.contains("openingType")?2:paired()?12:9);
@@ -220,17 +228,17 @@ public class MainActivity extends PanelActivity {
         break;
       }
       case "watchScreen":options.checkScreen=a.getBoolean(1);if(options.checkScreen)options.poll(true);break;
-      case "launcher":
-        options.changeLauncher(a.getInt(1));
-        init(27);
-        break;
       case "phoneLock":
         startActivity(PhoneLock.isEnabled(this)
           ? new Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)
           : PhoneLock.approval(this));
         break;
       case "status":emit("status",LinkService.connected);break;
-      case "style":prefs.edit().putInt("face",a.getInt(1)).putString("displayName",a.getString(2)).apply();init(27);break;
+      case "style":
+        int face=a.getInt(1);
+        String display=a.getString(2);
+        applyAppearance(face);
+        prefs.edit().putInt("face",face).putString("displayName",display).putString("faceTitle",a.optString(3)).apply();init(27);break;
       case "gesture":
         int k=a.getInt(1),n=a.getInt(2),s=a.getInt(3);
         if(k<0||k>7||n<1||n>10||s<5||s>60)throw new IllegalArgumentException();

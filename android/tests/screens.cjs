@@ -51,8 +51,8 @@ for(let i=0;i<6;i++){
  assert.equal(run('style'),i);assert.equal(w.document.querySelectorAll('[aria-pressed=true]').length,1);
  run('state.style=style;state.connected=true;show(6)');
  assert(!w.document.querySelector('#app').textContent.includes('Laptop'));
- assert(!w.document.querySelector('#app').textContent.includes('WatchLink'));
- assert(!w.document.querySelector('#app').querySelector('[onclick*="openPage(7)"]'));
+ assert.equal(w.document.querySelector('.faceBody button').textContent,run('names[state.style]'));
+ assert(w.document.querySelector('#app').querySelector('[onclick*="openPage(7)"]'));
  assert.equal(!!w.document.querySelector('.power'),i===0);
  assert(!w.document.querySelector('#app').innerHTML.includes('undefined'));
 }
@@ -68,9 +68,20 @@ assert.deepEqual(calls.pop(),['bioUnlock']);
 run("state.biometric=false;show(7)");
 assert.equal(run("!!$('pw')"),true);
 console.log("Biometric prompt and password fallback passed");
-run('state.unlocked=true;openPage(150)');
-assert.equal(w.document.querySelectorAll('#app .cell').length,7);
-run('openPage(166)');
-assert.deepEqual(calls.pop(),['launcher',6]);
+run('state.unlocked=true;state.style=0;show(27);openPage(0);pickFace(5);back()');
+assert.equal(run('current'),27);
+assert.equal(run('style'),0);
+for(let i=0;i<6;i++){
+ run('show(27);openPage(0);pickFace('+i+');openPage(100)');
+ assert.deepEqual(calls.pop().slice(0,2),['style',i]);
+}
+run('show(24);openPage(151);back()');
+assert.equal(run('current'),24);
+run('back()');
+assert.equal(run('current'),12);
+run("show(27);openPage(0);$('faceTitle').value='My <light>';openPage(100)");
+assert.equal(calls.pop()[3],'My <light>');
+run("state.faceTitle='My <light>';show(6)");
+assert.equal(w.document.querySelector('.faceBody button').textContent,'My <light>');
 dom.window.close();
 console.log("48 screens, escaped content, timing, three continuous circles and login passed");
