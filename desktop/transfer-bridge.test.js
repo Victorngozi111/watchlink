@@ -105,7 +105,6 @@ test("native bridge authenticates, preserves binary files, sanitizes names, and 
     assert.throws(() => bridge.enqueue([root]), /Choose files/);
   } finally {
     await new Promise((resolve) => server.close(resolve));
-    // Only the exact temporary directory created above is removed.
     assert.equal(path.dirname(path.resolve(root)), path.resolve(os.tmpdir()));
     assert.match(path.basename(root), /^watchlink-bridge-/);
     fs.rmSync(root, { recursive: true, force: true });

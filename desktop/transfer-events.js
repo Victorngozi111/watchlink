@@ -1,4 +1,4 @@
-// One held request wakes immediately for newly queued files; idle phones do not poll rapidly.
+// Keep one request open until a file is queued.
 function createTransferEvents(queue, json, timeoutMs = 25000) {
   let revision = Date.now();
   const waiters = new Set(),

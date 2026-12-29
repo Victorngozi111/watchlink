@@ -30,3 +30,9 @@ Install your own local build from `android/build/WatchLink.apk` on Android 11 or
 Use a small sample file. Decline the first pairing request and confirm the phone cannot receive the file. Pair again and approve. Send the file in both directions, compare it with the original, then disconnect.
 
 Try a typed command, rename it and confirm the old phrase stops working. Test voice input separately on a supported phone. If you report a problem, include the Android and Windows versions and the steps you tried.
+
+## Packages
+
+Android fetches the pinned ZXing scanner on first build. For release builds set WATCHLINK_KEYSTORE and WATCHLINK_STORE_PASS privately and use the Release switch. Keep the same key for updates.
+
+Run npm ci in desktop before packaging. From the repository root use packaging/windows.ps1 with Inno Setup 6, or bash packaging/linux.sh on an amd64 Debian system. Use a clean build directory. Windows bundles scrcpy. Linux looks for it on PATH.
