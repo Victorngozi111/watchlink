@@ -174,6 +174,7 @@ public class MainActivity extends PanelActivity {
   }
   void dispatch(JSONArray a)throws Exception{
     String op=a.getString(0);
+    if(op.equals("bioUnlock")&&!visible){shortcut=true;return;}
     if(op.equals("ready")){ready=true;lock();return;}
     if(!visible)return;
     switch(op){
@@ -202,7 +203,7 @@ public class MainActivity extends PanelActivity {
       case "change":password(op,a);break;
       case "toggleBio":
         if(prefs.getBoolean("biometric",false)){prefs.edit().putBoolean("biometric",false).apply();init(27);}
-        else options.biometric(true);
+        else options.biometric(true,a.optBoolean(1));
         break;
       case "syncSetting":options.setSync(a.getBoolean(1));break;
       case "requestScreen":{

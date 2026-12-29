@@ -1,7 +1,8 @@
 [Setup]
 AppId=WatchLinkCommunity
 AppName=WatchLink
-AppVersion=1.6.0
+AppVersion=1.7.0
+SetupIconFile=..\desktop\watchlink.ico
 AppPublisher=VVentures
 AppPublisherURL=https://github.com/Victorngozi111/watchlink
 DefaultDirName={localappdata}\Programs\WatchLink
@@ -19,8 +20,8 @@ WizardStyle=modern
 [Files]
 Source: "..\dist\windows\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 [Icons]
-Name: "{autoprograms}\WatchLink"; Filename: "{app}\WatchLink.exe"
-Name: "{autodesktop}\WatchLink"; Filename: "{app}\WatchLink.exe"; Tasks: desktopicon
+Name: "{autoprograms}\WatchLink"; Filename: "{app}\WatchLink.exe"; IconFilename: "{app}\resources\app\watchlink.ico"
+Name: "{autodesktop}\WatchLink"; Filename: "{app}\WatchLink.exe"; IconFilename: "{app}\resources\app\watchlink.ico"; Tasks: desktopicon
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 [Run]

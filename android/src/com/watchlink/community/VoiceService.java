@@ -71,6 +71,11 @@ public final class VoiceService extends Service implements RecognitionListener {
       rules.putIfAbsent("play music","play");
       rules.putIfAbsent("pause music","pause");
       rules.putIfAbsent("lock watch link","lock");
+      rules.putIfAbsent("back","back");
+      rules.putIfAbsent("go back","back");
+      rules.putIfAbsent("home","home");
+      rules.putIfAbsent("go home","home");
+      rules.putIfAbsent("minimize","minimize");
       rules.put("stop listening","stop");
       worker.execute(this::prepare);
     }catch(RuntimeException e){fail("Open WatchLink and allow microphone access");}
@@ -123,6 +128,10 @@ public final class VoiceService extends Service implements RecognitionListener {
       if("stop".equals(id)){stopSelf();return;}
       MainActivity a=front.get();
       boolean visible=a!=null&&a.visible&&a.hasWindowFocus()&&a.unlocked;
+      if(id.equals("back")){if(visible)a.emit("voiceBack",true);return;}
+      if(id.equals("home")||id.equals("minimize")){
+        if(visible){a.lock();a.moveTaskToBack(true);}return;
+      }
       if(id.equals("lock")){if(visible)a.lock();return;}
       if(id.equals("open")||id.startsWith("app:")){
         Intent target=id.equals("open")?new Intent(this,MainActivity.class).putExtra("open_tools",true):

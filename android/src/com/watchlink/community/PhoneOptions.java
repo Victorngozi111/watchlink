@@ -60,24 +60,26 @@ final class PhoneOptions {
     }else if(!manager.requestPinShortcut(info,null))a.hint("Your launcher declined the shortcut");
     a.prefs.edit().putString("shortcutLabel",label).apply();
   }
-  boolean available(){
-    return a.getSystemService(BiometricManager.class).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)==BiometricManager.BIOMETRIC_SUCCESS;
+  boolean available(int kind){
+    return a.getSystemService(BiometricManager.class).canAuthenticate(kind)==BiometricManager.BIOMETRIC_SUCCESS;
   }
-  void biometric(boolean enroll){
+  void biometric(boolean enroll){biometric(enroll,a.prefs.getBoolean("allowStandard",false));}
+  void biometric(boolean enroll,boolean standard){
+    int kind=standard?BiometricManager.Authenticators.BIOMETRIC_WEAK:BiometricManager.Authenticators.BIOMETRIC_STRONG;
     if(enroll&&!a.unlocked)return;
     if(!enroll&&(a.unlocked||!a.prefs.getBoolean("biometric",false)))return;
-    if(!available()){a.hint("Set up a supported biometric in Android settings first");return;}
+    if(!available(kind)){a.hint("Set up a supported biometric in Android settings first");return;}
     if(signal!=null)signal.cancel();
     CancellationSignal attempt=new CancellationSignal();
     signal=attempt;
     int id=a.session;
     new BiometricPrompt.Builder(a).setTitle(enroll?"Enable biometric unlock":"Unlock WatchLink")
-      .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
-      .setNegativeButton("Cancel",a.getMainExecutor(),(d,w)->{}).build()
+      .setAllowedAuthenticators(kind)
+      .setNegativeButton(enroll?"Cancel":"Use password",a.getMainExecutor(),(d,w)->{}).build()
       .authenticate(attempt,a.getMainExecutor(),new BiometricPrompt.AuthenticationCallback(){
         public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result){
           if(attempt.isCanceled()||id!=a.session||a.isDestroyed()||a.isFinishing())return;
-          if(enroll){a.prefs.edit().putBoolean("biometric",true).apply();a.init(27);}
+          if(enroll){a.prefs.edit().putBoolean("biometric",true).putBoolean("allowStandard",standard).apply();a.init(27);}
           else{a.unlocked=true;LinkService.ensure(a);a.init(!a.prefs.contains("openingType")?2:a.paired()?12:9);}
         }
         public void onAuthenticationError(int code,CharSequence error){

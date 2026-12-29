@@ -14,7 +14,7 @@ app
   .whenReady()
   .then(async () => {
     const win = new BrowserWindow({
-      width: 1300,
+      icon: path.join(__dirname,"watchlink.ico"), width: 1300,
       height: 880,
       minWidth: 720,
       minHeight: 610,

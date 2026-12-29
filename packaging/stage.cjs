@@ -20,7 +20,7 @@ fs.mkdirSync(app, { recursive: true });
 for (const name of fs.readdirSync(desktop)) {
   if (
     (name.endsWith(".js") && !name.endsWith(".test.js")) ||
-    ["index.html", "style.css", "package.json", "package-lock.json"].includes(
+    ["watchlink.ico", "index.html", "style.css", "package.json", "package-lock.json"].includes(
       name,
     )
   )

@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.watchlink.community" android:versionCode="22" android:versionName="1.6">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.watchlink.community" android:versionCode="23" android:versionName="1.7">
   <uses-permission android:name="android.permission.CAMERA"/>
   <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
   <uses-feature android:name="android.hardware.camera" android:required="false"/>

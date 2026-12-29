@@ -30,6 +30,7 @@ function show(n,html){
   root.innerHTML=html??layout(n);root.scrollTop=0;
   if(n===6)startClock();
   if(n===6||n===3)bindGesture(n===6?root:$('practice'));
+  if(n===7&&state.biometric)ask('bioUnlock');
   if(n===12)ask('status');
   if(state.unlocked)ask('watchScreen',[14,23,37,21].includes(n));
   if(n===26)$('search').oninput=()=>listApps();
@@ -49,7 +50,7 @@ function lockFace(){
  '<div id="clock"></div>'+p(new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})),
  hero('CloudSun')+p('See the forecast in your browser.')+btn('Open weather search',147,'CloudSun')
  ];
- return '<div class="lockBrand">'+I('Link2')+'WatchLink</div><div class="faceBody">'+h(names[kind])+faces[kind]+'</div><div class="faceFooter">'+(state.voice&&state.voice!=='Off'?sub('Stop listening',136):'')+(kind===1?'':sub('Unlock',7))+'</div>';
+ return '<div class="lockBrand">'+I('Link2')+'WatchLink</div><div class="faceBody">'+h(names[kind])+faces[kind]+'</div><div class="faceFooter">'+(state.voice&&state.voice!=='Off'?sub('Stop listening',136):'')+(kind===1?'':'<button class="sub" aria-label="Unlock" onclick="openPage(7)">'+I('LockKeyhole')+'</button>')+'</div>';
 }
 function togglePanel(b){
  const dim=b.textContent==='Tap to dim';
@@ -93,10 +94,10 @@ function layout(n){
  case 21:return page('Clipboard',p('Share copied text with '+laptop)+ '<div class="tiles">'+tile('RotateCw','Automatic',140,state.autoClip?'chosen':'')+tile('Check','Ask first',141,state.autoClip?'':'chosen')+'</div><p id="syncStatus">'+syncLabel()+'</p>'+cell('Copy','Send clipboard',115,'Review before sending')+cell('Download','Copy from laptop',116)+cell('Text','Type a message',35));
  case 22:return page('Photo backup',mid(hero('Image')+p(state.backup?'New photos go to '+laptop+'.':'Send new photos from a folder you choose to '+laptop+'.'))+cell('Folder',state.backup?'Stop backup':'Choose folder',state.backup?117:118)+sub('Cancel',15),15);
  case 23:return screenPanel(true);
- case 24:return phoneTop(12,true)+h('Voice commands')+voiceButton()+p('Try “next song”, “pause music”, “open WatchLink” or “Hey Chat”. Say “stop listening” to finish.')+cell('Plus','Add command',120)+cell('AppWindow','Open an app',121)+tabs(24)+rules.map((r,i)=>cell('Music',safe(r.phrase),2000+i,safe(actions[r.action]||r.action.slice(4)))).join('');
+ case 24:return phoneTop(12,true)+h('Voice commands')+voiceButton()+p('Try “back”, “home”, “minimize”, “next song” or “Hey Chat”. Say “stop listening” to finish.')+cell('Plus','Add command',120)+cell('AppWindow','Open an app',121)+tabs(24)+rules.map((r,i)=>cell('Music',safe(r.phrase),2000+i,safe(actions[r.action]||r.action.slice(4)))).join('');
  case 25:return page(rule<0?'New command':'Edit command',p('When I say')+input('phrase','Your phrase',phrase)+p('Do this')+cell('Music',safe(actions[action]||action.slice(4)),40)+end+btn('Save command',122)+(rule>=0?sub('Delete command',123):'')+sub('Cancel',24),24);
  case 26:return page('Choose an app',input('search','Search apps')+'<div id="apps" class="body" style="height:auto">'+appList('')+'</div>',25);
- case 27:return phoneTop(12)+h('Settings')+cell('Laptop','My devices',30)+cell('Fingerprint','Opening gesture',2)+cell('Palette','Start screen',0)+cell('Fingerprint','Biometric unlock',142,state.biometric?'On':'Off')+cell('KeyRound','Change password',28)+cell('Bell','Background transfers',41)+cell('Info','Help and privacy',29)+sub('Lock now',6)+tabs(27);
+ case 27:return phoneTop(12)+h('Settings')+cell('Fingerprint','Fingerprint or face unlock',142,state.biometric?'On · opens automatically':'Off · tap to set up')+cell('Laptop','My devices',30)+cell('Fingerprint','Opening gesture',2)+cell('Palette','Start screen',0)+cell('KeyRound','Change password',28)+cell('Bell','Background transfers',41)+cell('Info','Help and privacy',29)+sub('Lock now',6)+tabs(27);
  case 28:return page('Change password',pass('old','Current password')+pass('pw','New password')+pass('confirm','Confirm new password')+p('Use a longer password for better protection.')+end+btn('Save password',124),27);
  case 29:return page('Help and privacy',p('WatchLink connects your phone and laptop on the same local network.')+cell('Camera','Camera and flash',10)+cell('Mic','Microphone',38)+cell('Folder','Files and photos',22)+cell('Bell','Notifications',41)+end+p('Forgot the gesture? Hold the WatchLink icon and choose Unlock.'),27);
  case 30:return page('My devices',(state.laptop?cell('Laptop',laptop,12,state.connected?'Connected':'Paired')+cell('RefreshCw','Reconnect',125):'')+cell('ScanLine','Pair another laptop',9)+cell('Laptop','Nearby and saved',105)+(state.laptop?sub('Forget this laptop',42):''),27);
@@ -174,12 +175,13 @@ function openPage(n){
  case 133:return ask('auto',!state.auto);
  case 134:return ask('forget');
  case 135:seconds=Math.min(60,seconds+5);return show(3);
- case 136:return ask('voiceOff');
+ case 136:ask('voiceOff');if(current===46)show(24);return;
  case 137:return ask('receive');
  case 139:return ask('bioUnlock');
  case 140:return show(140,page('Automatic clipboard',mid(hero('Clipboard')+p('Share newly copied text both ways while WatchLink is open and in focus. Copied passwords and private messages could be included. Enable Automatic on the laptop too.'))+btn('Enable sync',143)+sub('Cancel',21),21));
  case 141:return ask('syncSetting',false);
- case 142:return ask('toggleBio');
+ case 142:return show(142,page('Fingerprint or face',mid(hero('Fingerprint')+p('Android checks your identity after the opening gesture. You can still use your password.'))+(state.biometric?btn('Turn off',148):btn('Enable strong biometrics',148)+sub('Allow standard face unlock too',149))+sub('Cancel',27),27));
+ case 148:case 149:return ask('toggleBio',n===149);
  case 147:return ask('weather');
  case 144:case 145:
    if(!state.laptop)return show(9);
@@ -192,6 +194,7 @@ function openPage(n){
 function report(op,v){
  switch(op){
  case 'screenReply':screenState=v[0];show(v[1]);if(v[2])ask('hint',v[2]);break;
+ case 'voiceBack':if(![0,1,2,3,4,6,7,8,11,12,44,-2].includes(current))show([25,26,38,40].includes(current)?24:12);break;
  case 'voice':state.voice=v;if([6,24,46].includes(current))show(current===46?24:current);break;
  case 'live':live=v[0];screenState=v[1];if($('syncStatus'))$('syncStatus').textContent=current===12?(live?'Clipboard active':'Clipboard waiting'):syncLabel();if($('screenState'))$('screenState').textContent=screenLabel();break;
  case 'init':return init(v[0],v[1]);
