@@ -70,7 +70,14 @@ public class MainActivity extends PanelActivity {
       String html=asset("index.html").replace("<script src=\"app.js\"></script>","<script>"+asset("app.js")+"</script>");
       view.loadDataWithBaseURL("https://watchlink.invalid/",html,"text/html","UTF-8",null);
     } catch(Exception e){State.message(this,"Could not load WatchLink");finish();}
-    getSystemService(ShortcutManager.class).removeDynamicShortcuts(Collections.singletonList("unlock"));
+    ShortcutManager shortcuts=getSystemService(ShortcutManager.class);
+    shortcuts.removeDynamicShortcuts(Collections.singletonList("unlock"));
+    for(ShortcutInfo pinned:shortcuts.getPinnedShortcuts()){
+      if(pinned.getId().equals("start-screen")&&pinned.isEnabled()){
+        shortcuts.disableShortcuts(Collections.singletonList("start-screen"));
+        break;
+      }
+    }
   }
 
   String asset(String path)throws Exception{
@@ -114,7 +121,7 @@ public class MainActivity extends PanelActivity {
   void fail(String msg,int page){emit("fail",args(msg,page));}
   private void applyAppearance(int face){
     if(face<0 || face>5)throw new IllegalArgumentException("Unknown start screen");
-    int target=face==1?0:face+1;
+    int target=face+1;
     if(options.launcherStyle()!=target)options.changeLauncher(target);
   }
 

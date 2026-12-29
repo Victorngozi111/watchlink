@@ -40,7 +40,7 @@ function show(n,html){
 }
 
 function pickFace(i){
- device=val('device');faceTitle=val('faceTitle').trim();if(faceTitle===names[style])faceTitle='';style=i;show(0)
+ device=val('device');faceTitle=val('faceTitle');if(faceTitle===names[style])faceTitle='';style=i;show(0)
 }
 function lockFace(){
  const kind=state.style;
@@ -225,7 +225,7 @@ function openPage(n){
  case 0:if(current===27){style=state.style;device=state.name;faceTitle=state.faceTitle||''}break;
  case 12:if(current===2&&!state.configured)return ask('lock');break;
  case 40:phrase=val('phrase');break;
- case 100:faceTitle=val('faceTitle').trim();if(faceTitle===names[style])faceTitle='';device=val('device').trim().slice(0,50)||'My phone';return state.unlocked?ask('style',style,device,faceTitle):show(1);
+ case 100:faceTitle=val('faceTitle');if(faceTitle===names[style])faceTitle='';device=val('device').trim().slice(0,50)||'My phone';return state.unlocked?ask('style',style,device,faceTitle):show(1);
  case 101:case 124:{
   const pw=val('pw'),old=val('old');
   if(!pw||pw!==val('confirm'))return ask('hint','Enter the same password twice');
