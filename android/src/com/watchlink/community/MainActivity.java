@@ -34,8 +34,8 @@ public class MainActivity extends PanelActivity {
     page("WatchLink");
     text(
       first
-        ? "Create a password for this app on this phone. Use at least 8 characters. There’s no online reset."
-        : "Enter your WatchLink password."
+        ? "Choose at least 8 characters. No online reset."
+        : "Enter your password"
     );
     EditText pass = field("Password", true);
     EditText confirm = first ? field("Repeat password", true) : null;
@@ -78,9 +78,7 @@ public class MainActivity extends PanelActivity {
         });
       }).start();
     });
-    text(
-      "Your files move directly between your devices. No WatchLink account needed."
-    );
+    text("Your files stay on your devices");
   }
 
   synchronized boolean saveFirst(String value) {
@@ -133,8 +131,12 @@ public class MainActivity extends PanelActivity {
       Ui.tile(this, "02", "Receive", "Check inbox", false, this::receive),
       right
     );
-    text("Transfers");
+    action("Send a folder as ZIP", () -> pickFolder(21));
+    text("Text");
     action("Send text", this::sendText);
+    action("Send clipboard", this::pushClipboard);
+    action("Copy from laptop", this::pullClipboard);
+    text("Files");
     action("Transfer history", this::history);
     Switch auto = new Switch(this);
     auto.setText("Receive in the background");
@@ -149,9 +151,26 @@ public class MainActivity extends PanelActivity {
           4
         );
         LinkService.ensure(this);
-      } else stopService(new Intent(this, LinkService.class));
+      } else {
+        PhotoBackup.stop(this);
+        stopService(new Intent(this, LinkService.class));
+        home();
+      }
     });
     panel.addView(auto);
+    boolean enabled = State.prefs(this).contains("photoTree");
+    action(enabled ? "Stop photo backup" : "Back up new photos", () -> {
+      if (enabled) {
+        PhotoBackup.stop(this);
+        home();
+        return;
+      }
+      if (State.prefs(this).getString("pairing", "").isEmpty()) {
+        State.message(this, "Connect a laptop first");
+        return;
+      }
+      pickFolder(22);
+    });
     text("Commands");
     action("Speak a command", this::speak);
     EditText command = field("Type a phrase, like next song", false);
@@ -250,9 +269,126 @@ public class MainActivity extends PanelActivity {
     startActivityForResult(i, 20);
   }
 
+  void pushClipboard() {
+    ClipboardManager cm = getSystemService(ClipboardManager.class);
+    ClipData clip = cm.getPrimaryClip();
+    CharSequence raw =
+      clip == null || clip.getItemCount() == 0
+        ? null
+        : clip.getItemAt(0).getText();
+    if (raw == null || raw.length() == 0) {
+      State.message(this, "Copy some text first");
+      return;
+    }
+    String value = raw.toString();
+    if (
+      value.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 32768
+    ) {
+      State.message(this, "Choose up to 32 KB of text");
+      return;
+    }
+    new AlertDialog.Builder(this)
+      .setTitle("Send clipboard to your paired laptop?")
+      .setMessage("Available for five minutes")
+      .setNegativeButton("Cancel", null)
+      .setPositiveButton("Send", (d, w) ->
+        transfer(() -> {
+          Sharing.clip(this, "send", value);
+          return "Choose Copy from phone on your laptop";
+        })
+      )
+      .show();
+  }
+
+  void pullClipboard() {
+    transfer(() -> {
+      String data = Sharing.clip(this, "read", "");
+      if (data.isEmpty()) return "Send clipboard from your laptop first";
+      runOnUiThread(() -> {
+        if (unlocked && !isFinishing() && !isDestroyed()) getSystemService(
+          ClipboardManager.class
+        ).setPrimaryClip(ClipData.newPlainText("WatchLink", data));
+      });
+      return "Copied from laptop";
+    });
+  }
+
+  void pickFolder(int code) {
+    picking = true;
+    startActivityForResult(
+      new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
+        Intent.FLAG_GRANT_READ_URI_PERMISSION |
+          Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+      ),
+      code
+    );
+  }
+
+  void backup(Uri uri) {
+    try {
+      org.json.JSONObject target = new org.json.JSONObject(
+        State.prefs(this).getString("pairing", "")
+      );
+      String pin = target.getString("pin");
+      new AlertDialog.Builder(this)
+        .setTitle("Back up to " + target.getString("name") + "?")
+        .setMessage(
+          "New photos in this folder will transfer over Wi-Fi, even while locked. Background receiving will turn on."
+        )
+        .setNegativeButton("Cancel", null)
+        .setPositiveButton("Enable", (d, w) -> {
+          try {
+            getContentResolver().takePersistableUriPermission(
+              uri,
+              Intent.FLAG_GRANT_READ_URI_PERMISSION
+            );
+            State.prefs(this)
+              .edit()
+              .putString("photoTree", uri.toString())
+              .putString("photoPin", pin)
+              .putLong("photoSince", System.currentTimeMillis())
+              .putBoolean("autoReceive", true)
+              .apply();
+            if (Build.VERSION.SDK_INT >= 33) requestPermissions(
+              new String[] { "android.permission.POST_NOTIFICATIONS" },
+              4
+            );
+            LinkService.ensure(this);
+            LinkService.reconnect();
+            home();
+          } catch (Exception e) {
+            State.message(this, "Choose a local camera folder");
+          }
+        })
+        .show();
+    } catch (Exception e) {
+      State.message(this, "Connect a laptop first");
+    }
+  }
+
   protected void onActivityResult(int code, int result, Intent data) {
     super.onActivityResult(code, result, data);
     picking = false;
+    if (
+      unlocked && data != null && result == RESULT_OK && data.getData() != null
+    ) {
+      Uri tree = data.getData();
+      if (code == 21) {
+        new AlertDialog.Builder(this)
+          .setTitle("Send folder and subfolders?")
+          .setMessage("Hidden names starting with a dot are skipped")
+          .setPositiveButton("Send ZIP", (d, w) ->
+            transfer(() -> Sharing.folder(this, tree))
+          )
+          .setNegativeButton("Cancel", null)
+          .show();
+        return;
+      }
+      if (code == 22) {
+        backup(tree);
+        return;
+      }
+    }
     if (code != 20 || !unlocked || data == null || result != RESULT_OK) return;
     ArrayList<Uri> files = new ArrayList<>();
     if (data.getClipData() != null) for (

@@ -33,6 +33,7 @@
           <h1 id="laptop">WatchLink</h1>
           <p id="status" role="status">Getting ready</p>
         </div>
+        <canvas id="qr" width="225" height="225" aria-label="Scan in WatchLink on Android" hidden></canvas>
         <div class="code">
           <small>PAIRING CODE</small><strong id="code"></strong
           ><span id="expiry"></span>
@@ -60,6 +61,12 @@
           >Mirror Android
         </button>
       </div>
+      <div class="extras">
+        <button id="archive">Send folder</button>
+        <button id="pushclip">Send clipboard</button>
+        <button id="copyclip">Copy from phone</button>
+        <button id="record">Record phone</button>
+      </div>
       <p id="notice" role="status"></p>
       <section id="pending" hidden>
         <div class="line">
@@ -79,20 +86,11 @@
     </main>
     <dialog id="guide">
       <h2>Connect your phone</h2>
-      <p>
-        Join the same Wi-Fi network. On Android, tap
-        <b>Connect to laptop</b> and choose this computer.
-      </p>
-      <p>
-        Check that the laptop ID on the phone matches this screen. Enter the
-        pairing code and approve the request here. Tap
-        <b>Receive</b> on your phone to collect files.
-      </p>
-      <h2>Mirror Android</h2>
-      <p>
-        Install scrcpy on this computer. Connect your own phone by USB and
-        approve debugging. Click <b>Mirror Android</b> to open its screen.
-      </p>
+      <p>Use the same Wi-Fi. Open Connect to laptop on Android and scan the QR code. Approve here.</p>
+      <h2>Clipboard</h2>
+      <p>Send on one device and copy on the other within five minutes.</p>
+      <h2>Mirror or record</h2>
+      <p>Connect by USB and approve debugging. Close the video window to stop. Linux needs scrcpy.</p>
       <form method="dialog"><button>Done</button></form>
     </dialog>
     <dialog id="draft">

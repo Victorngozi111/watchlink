@@ -1,0 +1,57 @@
+name: Desktop installers
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install pinned dependencies
+        working-directory: desktop
+        run: |
+          npm ci --no-audit --no-fund
+          node node_modules/electron/install.js
+          npm test
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (!(Test-Path "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe")) { choco install innosetup --yes --no-progress }
+          ./packaging/windows.ps1
+      - if: runner.os == 'Linux'
+        run: bash packaging/linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WatchLink-${{ runner.os }}
+          if-no-files-found: error
+          path: |
+            dist/WatchLink-Windows-x64.exe
+            dist/WatchLink-Linux-amd64.deb
+  draft:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: packages
+      - name: Stage installers for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd packages
+          sha256sum *.exe *.deb | tee desktop-checksums.txt
+          gh release create v1.1.0-preview --repo "$GITHUB_REPOSITORY" --draft --prerelease --target "$GITHUB_SHA" --title "WatchLink 1.1 preview" --notes "Desktop builds for testing" *.exe *.deb desktop-checksums.txt

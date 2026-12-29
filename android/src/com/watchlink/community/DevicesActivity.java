@@ -1,7 +1,7 @@
 package com.watchlink.community;
-import android.content.Intent;
 
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.os.*;
 import android.widget.*;
 import java.util.*;
@@ -15,6 +15,41 @@ public class DevicesActivity extends PanelActivity {
   TextView connection, searchStatus;
   long lastScan;
   AlertDialog pairingDialog;
+  Scanner scanner;
+
+  void scanCode() {
+    if (checkSelfPermission(android.Manifest.permission.CAMERA) != 0) {
+      requestPermissions(
+        new String[] { android.Manifest.permission.CAMERA },
+        71
+      );
+      return;
+    }
+    scanner = new Scanner(this);
+  }
+
+  public void onRequestPermissionsResult(
+    int code,
+    String[] names,
+    int[] results
+  ) {
+    super.onRequestPermissionsResult(code, names, results);
+    if (
+      code == 71 && results.length > 0 && results[0] == 0 && alive()
+    ) scanCode();
+  }
+
+  void scanned(String[] fields) {
+    for (JSONObject laptop : nearby) {
+      if (fields[1].equals(laptop.optString("pin"))) {
+        choose(laptop, fields[2]);
+        return;
+      }
+    }
+    State.message(this, "Laptop not found yet. Check Wi-Fi and scan again");
+    scan();
+  }
+
   final Runnable tick = new Runnable() {
     public void run() {
       if (!visible) return;
@@ -43,6 +78,7 @@ public class DevicesActivity extends PanelActivity {
   }
 
   protected void onPause() {
+    if (scanner != null) scanner.dialog.dismiss();
     visible = false;
     handler.removeCallbacks(tick);
     super.onPause();
@@ -67,9 +103,8 @@ public class DevicesActivity extends PanelActivity {
     connection = Ui.text(this, "", 19, Ui.GOLD);
     panel.addView(connection);
     updateStatus();
-    text(
-      "Use the same Wi-Fi or hotspot on both devices. Pair once; WatchLink remembers your laptop."
-    );
+    text("Join the same Wi-Fi or hotspot");
+    action("Scan laptop QR code", this::scanCode);
     if (!selected().isEmpty()) action("Reconnect now", () -> {
       LinkService.ensure(this);
       LinkService.reconnect();
@@ -85,7 +120,7 @@ public class DevicesActivity extends PanelActivity {
       known.add(peer.optString("id"));
       action(
         peer.optString("name", "Laptop") +
-          (selected().equals(peer.optString("id")) ? "  -  Selected" : ""),
+          (selected().equals(peer.optString("id")) ? " (selected)" : ""),
         () -> activate(peer)
       );
     } catch (Exception ignored) {}
@@ -104,7 +139,7 @@ public class DevicesActivity extends PanelActivity {
         ? "Searching..."
         : count > 0
           ? "Choose your laptop above"
-          : "Searching automatically. Keep WatchLink open on the laptop.",
+          : "Open WatchLink on your laptop",
       14,
       Ui.MUTED
     );
@@ -129,8 +164,8 @@ public class DevicesActivity extends PanelActivity {
           : LinkService.connected
             ? "Connected to " + name
             : !State.prefs(this).getBoolean("autoReceive", false)
-              ? "Saved: " + name + " (background files off)"
-              : "Waiting for " + name + " - reconnecting automatically"
+              ? name + " is paired"
+              : "Waiting for " + name
     );
   }
 
@@ -206,6 +241,7 @@ public class DevicesActivity extends PanelActivity {
           State.message(this, "Finish the transfer first.");
           return;
         }
+        PhotoBackup.stop(this);
         stopService(new Intent(this, LinkService.class));
         JSONArray saved = Peers.saved(this),
           next = new JSONArray();
@@ -223,6 +259,10 @@ public class DevicesActivity extends PanelActivity {
   }
 
   void choose(JSONObject found) {
+    choose(found, "");
+  }
+
+  void choose(JSONObject found, String scannedCode) {
     if (connecting) return;
     JSONArray known = Peers.saved(this);
     for (int i = 0; i < known.length(); i++) try {
@@ -241,6 +281,7 @@ public class DevicesActivity extends PanelActivity {
       }
     } catch (Exception ignored) {}
     EditText code = new EditText(this);
+    code.setText(scannedCode);
     code.setSingleLine(true);
     code.setHint("6-digit code on laptop");
     code.setInputType(2);
@@ -252,7 +293,9 @@ public class DevicesActivity extends PanelActivity {
       .setMessage(
         "Check that your laptop shows ID " +
           found.optString("pin").substring(0, 10) +
-          ". Then enter its code."
+          (scannedCode.isEmpty()
+            ? ". Enter its code."
+            : ". Tap Connect to confirm.")
       )
       .setView(code)
       .setPositiveButton("Connect", null)

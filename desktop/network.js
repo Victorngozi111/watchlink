@@ -72,6 +72,7 @@ async function startLink(
     bridge,
     discovery,
     server,
+    pin,
     displayId: pin.slice(0, 10),
     selected: () =>
       bridge.profiles.list().find((p) => p.id === active) ||

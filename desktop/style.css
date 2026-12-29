@@ -216,3 +216,10 @@ button[value="send"] {
     transform: none !important;
   }
 }
+
+#qr {width:clamp(132px,16vw,176px);height:auto;image-rendering:pixelated;border-radius:10px;margin:0 12px}
+.extras {display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.extras button{flex:1;font-size:14px;padding:12px 8px}
+.hero {padding:22px}
+.code {min-width:174px;padding-left:16px}
+@media(max-width:800px){.hero{flex-wrap:wrap}.code{border:0}.hero>div:first-child{max-width:40%}}

@@ -72,7 +72,23 @@ final class Jobs {
     String name,
     String source
   ) throws Exception {
+    return sendFile(c, file, name, source, null);
+  }
+
+  static String sendFile(
+    Context c,
+    File file,
+    String name,
+    String source,
+    String backupPin
+  ) throws Exception {
     JSONObject job = create(c, name, "sent");
+    if (backupPin != null) {
+      if (
+        !backupPin.equals(job.getJSONObject("pairing").optString("pin"))
+      ) throw new IOException("Laptop changed");
+      job.put("backupPin", backupPin);
+    }
     File folder = new File(c.getFilesDir(), "outbox");
     if (!folder.exists() && !folder.mkdirs()) throw new IOException(
       "Cannot prepare outgoing file"
@@ -106,6 +122,8 @@ final class Jobs {
     );
     JSONObject pair = pair(c, job);
     long size = file.length();
+    Transfers.progress("Checking", job.getString("name"), 0, size);
+    String checksum = Sharing.hash(new FileInputStream(file));
     int failures = 0;
     long saved = 0;
     byte[] chunk = new byte[1024 * 1024];
@@ -120,6 +138,7 @@ final class Jobs {
             new JSONObject()
               .put("id", job.getString("id"))
               .put("name", job.getString("name"))
+              .put("sha256", checksum)
               .put("size", size)
           );
           long offset = status.getLong("offset");
@@ -127,6 +146,11 @@ final class Jobs {
             "Invalid resume offset"
           );
           if (status.optBoolean("complete")) {
+            if (
+              !checksum.equals(status.optString("sha256"))
+            ) throw new IOException(
+              "Update WatchLink on the laptop to verify files"
+            );
             job.put("state", "complete").put("bytes", size);
             save(c, job);
             file.delete();
@@ -135,6 +159,15 @@ final class Jobs {
           input.seek(offset);
           while (offset < size) {
             Transfers.checkpoint();
+            if (
+              job.has("backupPin") &&
+              (!PhotoBackup.wifi(c) ||
+                !PhotoBackup.enabled(
+                  c,
+                  job.getString("backupPin"),
+                  State.prefs(c).getString("photoTree", "")
+                ))
+            ) throw new IOException("Photo backup paused");
             int length = (int) Math.min(1024 * 1024, size - offset);
             input.readFully(chunk, 0, length);
             HttpsURLConnection conn = Transfers.connection(
@@ -285,6 +318,15 @@ final class Jobs {
       "Invalid file size"
     );
     String name = job.getString("name").replaceAll("[\\\\/\\p{Cntrl}]", "_");
+    String expected = Peers.post(
+      c,
+      pair(c, job),
+      "/native/digest",
+      new JSONObject().put("id", job.getString("remoteId"))
+    ).getString("sha256");
+    if (!expected.matches("[a-f0-9]{64}")) throw new IOException(
+      "Invalid file checksum"
+    );
     Uri uri = null;
     if (job.has("uri")) {
       uri = Uri.parse(job.getString("uri"));
@@ -302,6 +344,36 @@ final class Jobs {
       }
     }
     if (uri == null) {
+      JSONArray history = all(c);
+      for (int i = 0; i < history.length(); i++) {
+        JSONObject old = history.getJSONObject(i);
+        if (
+          !expected.equals(old.optString("sha256")) ||
+          !name.equals(old.optString("name")) ||
+          !old.has("uri") ||
+          !old
+            .getJSONObject("pairing")
+            .optString("pin")
+            .equals(job.getJSONObject("pairing").optString("pin"))
+        ) continue;
+        Uri prior = Uri.parse(old.getString("uri"));
+        boolean same = false;
+        try {
+          same = expected.equals(
+            Sharing.hash(c.getContentResolver().openInputStream(prior))
+          );
+        } catch (IOException | SecurityException ignored) {}
+        if (same) {
+          job
+            .put("uri", prior.toString())
+            .put("sha256", expected)
+            .put("state", "complete")
+            .put("bytes", size);
+          save(c, job);
+          ack(c, job);
+          return;
+        }
+      }
       Transfers.space(c, size);
       String ext = android.webkit.MimeTypeMap.getFileExtensionFromUrl(
         name.replace(" ", "_")
@@ -347,6 +419,19 @@ final class Jobs {
         );
         Transfers.space(c, size - offset);
         if (offset == size) {
+          Transfers.progress("Checking", name, 0, size);
+          if (
+            !expected.equals(
+              Sharing.hash(c.getContentResolver().openInputStream(uri))
+            )
+          ) {
+            c.getContentResolver().delete(uri, null, null);
+            job.remove("uri");
+            job.put("bytes", 0);
+            save(c, job);
+            throw new IOException("Copy did not match. Retry the transfer");
+          }
+          job.put("sha256", expected);
           ContentValues values = new ContentValues();
           values.put(MediaStore.Downloads.IS_PENDING, 0);
           c.getContentResolver().update(uri, values, null, null);

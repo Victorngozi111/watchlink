@@ -17,6 +17,28 @@ async function action(name, value) {
 }
 function draw(data) {
   const { devices, active, online, code, laptop, expires, recent } = data;
+  const canvas = el("qr");
+  if (data.qr && canvas.dataset.code !== code) {
+    const n = data.qr.length,
+      step = 5;
+    canvas.width = canvas.height = (n + 8) * step;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#091420";
+    data.qr.forEach((row, y) =>
+      [...row].forEach((bit, x) => {
+        if (bit === "1")
+          ctx.fillRect((x + 4) * step, (y + 4) * step, step, step);
+      }),
+    );
+    canvas.hidden = false;
+    canvas.dataset.code = code;
+  }
+  el("copyclip").disabled = !data.hasClip;
+  el("copyclip").textContent = data.hasClip
+    ? "Copy from phone"
+    : "No text waiting";
   el("laptop").textContent = laptop;
   el("identity").textContent = "Laptop ID " + data.displayId;
   el("code").textContent = code.slice(0, 3) + " " + code.slice(3);
@@ -38,7 +60,14 @@ function draw(data) {
         new Option(phone.name, phone.id, false, active === phone.id),
       );
     if (!devices.length) el("phones").add(new Option("No phone paired", ""));
-    for (const id of ["phones", "files", "text", "forget"])
+    for (const id of [
+      "phones",
+      "files",
+      "text",
+      "forget",
+      "archive",
+      "pushclip",
+    ])
       el(id).disabled = !devices.length;
   }
   const pending = data.pendingFiles || [];
@@ -104,6 +133,28 @@ for (const id of ["folder", "files", "forget", "mirror"])
       el(id).disabled =
         (id === "forget" && !el("phones").value) ||
         (id === "files" && !el("phones").value);
+    }
+  };
+for (const id of ["archive", "pushclip", "copyclip", "record"])
+  el(id).onclick = async () => {
+    const selected = el("phones").value;
+    if (
+      id === "pushclip" &&
+      !confirm(
+        "Send your current clipboard text to " +
+          el("phones").selectedOptions[0].text +
+          "?",
+      )
+    )
+      return;
+    el(id).disabled = true;
+    if (id === "record") el(id).textContent = "Close video to stop";
+    try {
+      await action(id, selected);
+    } finally {
+      if (id === "record") el(id).textContent = "Record phone";
+      el(id).disabled = id !== "record" && !el("phones").value;
+      await refresh();
     }
   };
 el("help").onclick = () => el("guide").showModal();

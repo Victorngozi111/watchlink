@@ -1,4 +1,4 @@
-// Native companion file exchange. Independent of browser/IP approval and clipboard APIs.
+const { digest, clipboardBox } = require("./exchange");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
@@ -43,6 +43,7 @@ function createBridge(root, notify = () => {}, controls = {}) {
     }
   }
   const resumed = resumableTransfers(root, ledger, notify);
+  const clips = clipboardBox();
   const json = (res, code, body) => {
     res.writeHead(code, { "Content-Type": "application/json" });
     res.end(JSON.stringify(body));
@@ -206,6 +207,29 @@ function createBridge(root, notify = () => {}, controls = {}) {
         if (peer && peer.id === selected())
           controls.onPhoneOnline?.(peer.id, ip);
         await events.wait(req, res, url, peer?.id);
+        return true;
+      }
+      if (peer && url.pathname === "/native/clip" && req.method === "POST") {
+        const data = await bodyJson(req, 220000);
+        if (data.action === "send") {
+          clips.send(peer.id, "laptop", data.text);
+          json(res, 200, { ok: true });
+        } else if (data.action === "read")
+          json(res, 200, { text: clips.read(peer.id, "phone") });
+        else json(res, 400, { error: "Choose send or read" });
+        return true;
+      }
+      if (peer && url.pathname === "/native/digest" && req.method === "POST") {
+        const { id } = await bodyJson(req);
+        const item = queue.get(id);
+        if (!item || item.target !== peer.id)
+          json(res, 404, { error: "File unavailable" });
+        else {
+          const hash = await digest(item.file);
+          if (queue.get(id) !== item || !profiles.byToken(suppliedText))
+            json(res, 409, { error: "Transfer changed" });
+          else json(res, 200, { sha256: hash });
+        }
         return true;
       }
       const tokenOwner = crypto
@@ -600,6 +624,7 @@ function createBridge(root, notify = () => {}, controls = {}) {
     retry,
     pendingFor,
     retryInterrupted,
+    clips,
     assignUnbound,
     status: () => ({ online: events.online(selected()), pending: queue.size }),
   };

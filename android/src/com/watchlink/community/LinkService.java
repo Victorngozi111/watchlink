@@ -183,7 +183,9 @@ public final class LinkService extends Service {
         }
         revision = event.getLong("revision");
         failures = 0;
-        if (event.optInt("count") > 0) {
+        if (
+          event.optInt("count") > 0 || State.prefs(this).contains("photoTree")
+        ) {
           if (stopped) break;
           while (
             TransferDialog.waiting.get() > 0 ||
@@ -207,7 +209,17 @@ public final class LinkService extends Service {
             );
             synchronized (Transfers.MUTEX) {
               Transfers.checkpoint();
-              Jobs.receive(this);
+              if (event.optInt("count") > 0) Jobs.receive(this);
+              try {
+                PhotoBackup.check(this, pairing);
+              } catch (Exception problem) {
+                update(
+                  "Photo backup paused. Check the folder and storage",
+                  0,
+                  -1,
+                  true
+                );
+              }
             }
             Transfers.progress("Complete", "Downloads/WatchLink", 1, 1);
           } finally {

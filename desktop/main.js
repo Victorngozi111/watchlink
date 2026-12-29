@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, dialog, shell } = require("electron");
-const { spawn } = require("node:child_process");
+const { clipboard } = require("electron");
+const tools = require("./tools");
 const path = require("node:path");
 const { startLink } = require("./network");
 if (!app.requestSingleInstanceLock()) {
@@ -44,6 +45,8 @@ app
     const { bridge, discovery } = link;
     ipcMain.handle("status", () => ({
       ...bridge.status(),
+      qr: tools.qr(link.pin, discovery.pairingCode().code),
+      hasClip: !!bridge.clips.read(link.selected()?.id, "laptop"),
       displayId: link.displayId,
       ...discovery.pairingCode(),
       laptop: discovery.identity.name,
@@ -63,29 +66,8 @@ app
     }));
     ipcMain.handle("action", async (_, action, value) => {
       if (action === "folder") return shell.openPath(bridge.received);
-      if (action === "mirror") {
-        return new Promise((resolve) => {
-          const proc = spawn(
-            "scrcpy",
-            [
-              "--window-title=WatchLink",
-              "--max-fps=30",
-              "--no-clipboard-autosync",
-            ],
-            { windowsHide: true, stdio: "ignore" },
-          );
-          proc.once("error", () =>
-            resolve("Install scrcpy and put it on PATH first."),
-          );
-          proc.once("exit", (code) =>
-            resolve(
-              code
-                ? "Check your USB cable and approve debugging on the phone."
-                : "Mirror closed.",
-            ),
-          );
-        });
-      }
+      if (action === "mirror" || action === "record")
+        return tools.mirror(win, dialog, action === "record");
       if (action === "select") {
         link.select(value);
         return "Phone selected";
@@ -108,6 +90,22 @@ app
           (retried ? " Tap Receive on your phone." : "")
         );
       }
+      if (
+        ["archive", "pushclip", "copyclip"].includes(action) &&
+        value !== peer.id
+      )
+        throw Error("Check the selected phone first");
+      if (action === "archive") return tools.folder(win, dialog, link, peer);
+      if (action === "pushclip") {
+        bridge.clips.send(peer.id, "phone", clipboard.readText());
+        return "Tap Copy from laptop on " + peer.name + " within five minutes";
+      }
+      if (action === "copyclip") {
+        const text = bridge.clips.read(peer.id, "laptop");
+        if (!text) throw Error("Send clipboard from your phone first");
+        clipboard.writeText(text);
+        return "Copied from " + peer.name;
+      }
       if (action === "forget") {
         const answer = await dialog.showMessageBox(win, {
           message: "Disconnect " + peer.name + "?",
@@ -117,6 +115,7 @@ app
           defaultId: 1,
         });
         if (answer.response === 0) {
+          bridge.clips.forget(peer.id);
           bridge.profiles.forget(peer.id);
           return "Phone disconnected";
         }

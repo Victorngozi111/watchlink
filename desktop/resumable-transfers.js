@@ -10,13 +10,16 @@ const safeName = (name) =>
     .replace(/[<>:"/\\|?*\x00-\x1f]/g, "_")
     .slice(0, 160)
     .replace(/[. ]+$/, "") || "shared-file";
-async function bodyJson(req) {
-  let text = "";
+const { digest } = require("./exchange");
+async function bodyJson(req, limit = 8192) {
+  const chunks = [];
+  let bytes = 0;
   for await (const chunk of req) {
-    text += chunk;
-    if (text.length > 8192) throw new Error("Request too large");
+    bytes += chunk.length;
+    if (bytes > limit) throw new Error("Request too large");
+    chunks.push(chunk);
   }
-  return JSON.parse(text);
+  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 function resumableTransfers(root, ledger, notify) {
   const privateDir = path.join(root, ".watchlink-private"),
@@ -58,8 +61,41 @@ function resumableTransfers(root, ledger, notify) {
         json(res, 409, { error: "Transfer identity changed" });
         return true;
       }
+      if (info.sha256 !== undefined && !/^[a-f0-9]{64}$/.test(info.sha256)) {
+        json(res, 400, { error: "Invalid checksum" });
+        return true;
+      }
+      if (job?.sha256 && job.sha256 !== info.sha256) {
+        json(res, 409, { error: "File changed" });
+        return true;
+      }
+      if (job && !job.sha256 && info.sha256) {
+        job.sha256 = info.sha256;
+        ledger.save();
+      }
+      if (!job && info.sha256) {
+        const existing = [...ledger.uploads.values()].find(
+          (x) =>
+            x.complete &&
+            x.owner === owner &&
+            x.name === safeName(info.name) &&
+            x.sha256 === info.sha256 &&
+            x.size === info.size &&
+            fs.existsSync(x.file),
+        );
+        if (existing && (await digest(existing.file)) === info.sha256) {
+          json(res, 200, {
+            complete: true,
+            offset: info.size,
+            duplicate: true,
+            sha256: info.sha256,
+          });
+          return true;
+        }
+      }
       if (!job) {
         job = {
+          sha256: info.sha256,
           id: info.id,
           owner,
           name: safeName(info.name),
@@ -103,6 +139,11 @@ function resumableTransfers(root, ledger, notify) {
           return true;
         }
         if (stat.size === job.size) {
+          if (job.sha256 && (await digest(location)) !== job.sha256) {
+            if (staged) fs.truncateSync(job.temp, 0);
+            json(res, 409, { error: "Incomplete copy. Retry." });
+            return true;
+          }
           if (staged) fs.renameSync(job.temp, job.file);
           job.complete = true;
           ledger.record({
@@ -113,7 +154,11 @@ function resumableTransfers(root, ledger, notify) {
           });
         }
       }
-      json(res, 200, { offset: offset(job), complete: job.complete });
+      json(res, 200, {
+        offset: offset(job),
+        complete: job.complete,
+        sha256: job.sha256,
+      });
       return true;
     }
     const match = url.pathname.match(/^\/native\/uploads\/([a-f0-9-]{36})$/);
@@ -179,6 +224,12 @@ function resumableTransfers(root, ledger, notify) {
       if (bytes !== length) throw new Error("Incomplete chunk");
       const done = current + bytes;
       if (done === job.size) {
+        if (job.sha256 && (await digest(job.temp)) !== job.sha256) {
+          fs.truncateSync(job.temp, 0);
+          ledger.record({ id: job.id, state: "interrupted", bytes: 0 });
+          json(res, 409, { error: "File mismatch. Retry." });
+          return true;
+        }
         fs.renameSync(job.temp, job.file);
         job.complete = true;
       }
