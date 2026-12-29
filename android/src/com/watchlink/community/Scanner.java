@@ -10,12 +10,16 @@ import com.google.zxing.qrcode.QRCodeReader;
 @SuppressWarnings("deprecation")
 final class Scanner implements SurfaceHolder.Callback, Camera.PreviewCallback {
 
-  final DevicesActivity owner;
+  final Activity owner;
+  final java.util.function.Consumer<String[]> accept;
   final AlertDialog dialog;
   Camera camera;
   boolean reading;
 
-  Scanner(DevicesActivity a) {
+  Scanner(DevicesActivity a) { this(a,a::scanned); }
+
+  Scanner(Activity a, java.util.function.Consumer<String[]> handler) {
+    accept=handler;
     owner = a;
     SurfaceView preview = new SurfaceView(a);
     preview.getHolder().addCallback(this);
@@ -98,7 +102,7 @@ final class Scanner implements SurfaceHolder.Callback, Camera.PreviewCallback {
         if (camera != source || !dialog.isShowing()) return;
         if (code.matches("WL1:[a-f0-9]{64}:[0-9]{6}")) {
           dialog.dismiss();
-          owner.scanned(code.split(":"));
+          accept.accept(code.split(":"));
         } else source.setOneShotPreviewCallback(this);
       });
     }, "Read pairing code").start();

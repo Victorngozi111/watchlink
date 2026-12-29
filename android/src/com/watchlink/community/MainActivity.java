@@ -2,290 +2,425 @@ package com.watchlink.community;
 
 import android.app.*;
 import android.content.*;
-import android.content.pm.PackageManager;
+import android.content.pm.*;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.*;
 import android.speech.*;
 import android.view.*;
-import android.widget.*;
+import android.webkit.*;
 import java.util.*;
+import org.json.*;
 
 public class MainActivity extends PanelActivity {
+  interface Job { String run() throws Exception; }
+  interface Work { Object run() throws Exception; }
+  interface Result { void accept(Object value) throws Exception; }
 
-  interface Job {
-    String run() throws Exception;
-  }
-
-  boolean unlocked, picking;
+  WebView view;
+  SharedPreferences prefs;
+  boolean unlocked, picking, ready, checking, shortcut, visible;
+  int session;
+  long retry;
+  Scanner scanner;
   SpeechRecognizer speech;
-  TextView connection;
+  LockScreen torch;
+  List<JSONObject> nearby = new ArrayList<>();
+  JSONArray jobs, apps;
+  ArrayList<Uri> files;
+  Uri tree;
+  String clip;
+  Transfers.Control task;
+  final Runnable poll=new Runnable(){
+    public void run(){
+      if(!visible||isDestroyed())return;
+      if(unlocked)emit("status",LinkService.connected);
+      view.postDelayed(this,2500);
+    }
+  };
 
   protected void onCreate(Bundle b) {
     super.onCreate(b);
-    screen = new LockScreen(this);
-    getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-    lock();
-  }
-
-  LockScreen screen;
-
-  public boolean dispatchTouchEvent(MotionEvent e) {
-    if (screen != null && screen.track(e)) {
-      MotionEvent cancel = MotionEvent.obtain(e);
-      cancel.setAction(MotionEvent.ACTION_CANCEL);
-      super.dispatchTouchEvent(cancel);
-      cancel.recycle();
-      screen.done.run();
-      return true;
-    }
-    return super.dispatchTouchEvent(e);
-  }
-
-  void lock() {
-    unlocked = false;
-    connection = null;
-    if (State.prefs(this).contains("openingType")) screen.show();
-    else passwordPage();
-  }
-
-  void passwordPage() {
-    screen.clear();
-    boolean first = !State.prefs(this).contains("toolsPassword");
-    page("WatchLink");
-    text(
-      first
-        ? "Any character works. Short passwords are easy to guess."
-        : "Enter your password"
-    );
-    EditText pass = field("Password", true);
-    EditText confirm = first ? field("Repeat password", true) : null;
-    Button go = Ui.button(
-      this,
-      first ? "Create password" : "Unlock",
-      true,
-      () -> {}
-    );
-    panel.addView(go, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
-    go.setOnClickListener(v -> {
-      String value = pass.getText().toString();
-      if (
-        first &&
-        (value.isEmpty() || !value.equals(confirm.getText().toString()))
-      ) {
-        pass.setError("Enter the same nonempty password twice");
-        return;
-      }
-      go.setEnabled(false);
-      new Thread(() -> {
-        boolean ok = first
-          ? saveFirst(value)
-          : Passwords.matches(this, "toolsPassword", value);
-        runOnUiThread(() -> {
-          if (
-            isDestroyed() || isFinishing() || !go.isAttachedToWindow()
-          ) return;
-          pass.setText("");
-          if (first) confirm.setText("");
-          if (ok) {
-            unlocked = true;
-            if (!State.prefs(this).contains("openingType")) screen.edit();
-            else home();
-          } else {
-            pass.setError(
-              first ? "Could not save the password" : "Incorrect password"
-            );
-            go.postDelayed(() -> go.setEnabled(true), 1500);
-          }
-        });
-      }).start();
+    prefs=State.prefs(this);
+    torch=new LockScreen(this);
+    shortcut=getIntent().getBooleanExtra("open_tools",false);
+    view=new WebView(this);
+    view.setBackgroundColor(Ui.BG);
+    view.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+    WebSettings s=view.getSettings();
+    s.setAllowFileAccess(false);
+    s.setAllowContentAccess(false);
+    s.setBlockNetworkLoads(true);
+    s.setJavaScriptEnabled(true);
+    s.setCacheMode(WebSettings.LOAD_NO_CACHE);
+    view.setWebViewClient(new WebViewClient(){
+      public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;}
     });
-    text("Your files stay on your devices");
-  }
-
-  synchronized boolean saveFirst(String value) {
+    view.addJavascriptInterface(new Bridge(),"Phone");
+    setContentView(view);
+    view.setOnApplyWindowInsetsListener((v,i)->{
+      android.graphics.Insets b1=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.ime()|WindowInsets.Type.displayCutout());
+      v.setPadding(b1.left,b1.top,b1.right,b1.bottom);
+      return i;
+    });
     try {
-      return (
-        !State.prefs(this).contains("toolsPassword") &&
-        State.prefs(this)
-          .edit()
-          .putString("toolsPassword", Passwords.encode(value))
-          .commit()
-      );
-    } catch (Exception e) {
-      return false;
+      String html=asset("index.html").replace("<script src=\"app.js\"></script>","<script>"+asset("app.js")+"</script>");
+      view.loadDataWithBaseURL("https://watchlink.invalid/",html,"text/html","UTF-8",null);
+    } catch(Exception e){State.message(this,"Could not load WatchLink");finish();}
+    try {
+      ShortcutInfo unlock=new ShortcutInfo.Builder(this,"unlock")
+        .setShortLabel("Unlock").setIcon(android.graphics.drawable.Icon.createWithResource(this,R.drawable.torch))
+        .setIntent(new Intent(this,MainActivity.class).setAction(Intent.ACTION_VIEW).putExtra("open_tools",true)).build();
+      getSystemService(ShortcutManager.class).setDynamicShortcuts(Collections.singletonList(unlock));
+    } catch(Exception ignored){}
+  }
+
+  String asset(String path)throws Exception{
+    try(java.io.InputStream in=getAssets().open(path); java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()){
+      byte[] buf=new byte[8192];int n;
+      while((n=in.read(buf))!=-1)out.write(buf,0,n);
+      return out.toString("UTF-8");
     }
   }
-
-  EditText field(String hint, boolean password) {
-    EditText f = new EditText(this);
-    f.setSingleLine(true);
-    f.setSaveEnabled(false);
-    f.setHint(hint);
-    f.setTextColor(Ui.TEXT);
-    f.setHintTextColor(Ui.MUTED);
-    if (password) Passwords.mask(f);
-    int p = Ui.dp(this, 16);
-    f.setPadding(p, p, p, p);
-    f.setBackground(Ui.surface(this, Ui.CARD, 16));
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-    lp.bottomMargin = Ui.dp(this, 12);
-    panel.addView(f, lp);
-    return f;
+  protected void onNewIntent(Intent i){
+    super.onNewIntent(i);
+    if(i.getBooleanExtra("open_tools",false)&&!unlocked){shortcut=true;lock();}
   }
-
-  void home() {
-    screen.clear();
-    page("WatchLink");
-    connection = Ui.text(this, "", 14, Ui.GOLD);
-    panel.addView(connection);
-    update();
-    text("Use the same Wi-Fi or hotspot on both devices.");
-    action("Connect to laptop", () -> openPanel(DevicesActivity.class));
-    LinearLayout row = new LinearLayout(this);
-    panel.addView(row);
-    row.addView(
-      Ui.tile(this, "01", "Send", "Choose files", true, this::pick),
-      new LinearLayout.LayoutParams(0, -1, 1)
-    );
-    LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, -1, 1);
-    right.leftMargin = Ui.dp(this, 10);
-    row.addView(
-      Ui.tile(this, "02", "Receive", "Check inbox", false, this::receive),
-      right
-    );
-    action("Send a folder as ZIP", () -> pickFolder(21));
-    text("Text");
-    action("Send text", this::sendText);
-    action("Send clipboard", this::pushClipboard);
-    action("Copy from laptop", this::pullClipboard);
-    text("Files");
-    action("Transfer history", this::history);
-    Switch auto = new Switch(this);
-    auto.setText("Receive in the background");
-    auto.setTextColor(Ui.TEXT);
-    auto.setMinHeight(Ui.dp(this, 50));
-    auto.setChecked(State.prefs(this).getBoolean("autoReceive", false));
-    auto.setOnCheckedChangeListener((v, on) -> {
-      State.prefs(this).edit().putBoolean("autoReceive", on).apply();
-      if (on) {
-        if (Build.VERSION.SDK_INT >= 33) requestPermissions(
-          new String[] { "android.permission.POST_NOTIFICATIONS" },
-          4
-        );
-        LinkService.ensure(this);
-      } else {
-        PhotoBackup.stop(this);
-        stopService(new Intent(this, LinkService.class));
-        home();
-      }
-    });
-    panel.addView(auto);
-    boolean enabled = State.prefs(this).contains("photoTree");
-    action(enabled ? "Stop photo backup" : "Back up new photos", () -> {
-      if (enabled) {
-        PhotoBackup.stop(this);
-        home();
-        return;
-      }
-      if (State.prefs(this).getString("pairing", "").isEmpty()) {
-        State.message(this, "Connect a laptop first");
-        return;
-      }
-      pickFolder(22);
-    });
-    text("Commands");
-    action("Speak a command", this::speak);
-    EditText command = field("Type a phrase, like next song", false);
-    action("Run typed command", () -> execute(command.getText().toString()));
-    action("Edit commands and password", () ->
-      openPanel(ActionCenterActivity.class)
-    );
-    action("Opening gesture and style", screen::edit);
-    action("Lock WatchLink", this::lock);
-    panel.setAlpha(.4f);
-    panel.animate().alpha(1).setDuration(170).start();
+  protected void onResume(){
+    super.onResume();visible=true;torch.resume();view.postDelayed(poll,2500);
+    if(ready&&unlocked)emit("status",LinkService.connected);
+    if(ready&&!unlocked&&shortcut)lock();
   }
-
-  void update() {
-    if (connection != null) connection.setText(
-      LinkService.connected
-        ? "Connected"
-        : State.prefs(this).getString("pairing", "").isEmpty()
-          ? "No laptop paired"
-          : "Laptop paired"
-    );
-  }
-
-  protected void onResume() {
-    super.onResume();
-    screen.resume();
-    openingPanel = false;
-    if (State.requireUnlock) {
-      State.requireUnlock = false;
-      lock();
-    }
-    if (unlocked) {
-      update();
-      LinkService.ensure(this);
-    }
-  }
-
-  protected void onStop() {
-    super.onStop();
-    screen.stop();
-    if (
-      unlocked && !picking && !openingPanel && !isChangingConfigurations()
-    ) lock();
-    else if (!unlocked && screen.pad == null && State.prefs(this).contains("openingType")) lock();
-    screen.stop();
-  }
-
-  boolean openingPanel;
-
-  void openPanel(Class<?> type) {
-    openingPanel = true;
-    startActivity(new Intent(this, type));
-  }
-
-  protected void onPause() {
-    if (speech != null) {
-      speech.destroy();
-      speech = null;
-    }
+  protected void onPause(){
+    visible=false;view.removeCallbacks(poll);
+    if(scanner!=null)scanner.dialog.dismiss();
+    if(speech!=null){stopVoice();if(unlocked)emit("page",24);}
     super.onPause();
   }
+  protected void onStop(){
+    super.onStop();torch.stop();
+    if(!picking)lock();
+  }
+  protected void onDestroy(){
+    session++;ready=false;torch.stop();view.removeJavascriptInterface("Phone");view.destroy();super.onDestroy();
+  }
+  public void onBackPressed(){if(ready)view.evaluateJavascript("back()",null);else finish();}
+  void emit(String op,Object data){
+    if(!ready||isFinishing()||isDestroyed())return;
+    String raw=JSONObject.quote(String.valueOf(data));
+    if(!(data instanceof String))raw=String.valueOf(data);
+    view.evaluateJavascript("report("+JSONObject.quote(op)+","+raw+")",null);
+  }
+  JSONArray args(Object... values){JSONArray arr=new JSONArray();for(Object v:values)arr.put(v);return arr;}
+  void hint(String message){State.message(this,message);}
+  void fail(String msg,int page){emit("fail",args(msg,page));}
+  void init(int page){
+    try{
+      JSONObject s=new JSONObject().put("unlocked",unlocked).put("configured",prefs.contains("openingType"))
+        .put("light",torch.on).put("connected",LinkService.connected)
+        .put("style",prefs.getInt("face",0)).put("type",prefs.getInt("openingType",5))
+        .put("count",prefs.getInt("openingCount",3)).put("seconds",Math.max(5,prefs.getInt("openingTime",9)))
+        .put("name",unlocked?prefs.getString("displayName",Build.MODEL):Build.MODEL);
+      if(unlocked){
+        s.put("rules",Actions.rules(this)).put("auto",prefs.getBoolean("autoReceive",false)).put("backup",prefs.contains("photoTree"));
+        if(paired())s.put("laptop",new JSONObject(prefs.getString("pairing","")).optString("name","Laptop"));
+      }
+      emit("init",args(s,page));
+    }catch(Exception e){hint("Unable to read device settings");}
+  }
+  boolean paired(){return !prefs.getString("pairing","").isEmpty();}
+  void lock(){
+    session++;unlocked=false;clip=null;tree=null;files=null;jobs=null;apps=null;nearby=new ArrayList<>();
+    if(!ready)return;
+    init(!prefs.contains("toolsPassword")?0:shortcut||!prefs.contains("openingType")?7:6);
+    shortcut=false;
+  }
+  void password(String op,JSONArray a)throws Exception{
+    boolean create=op.equals("create"),change=op.equals("change");
+    if(checking||SystemClock.elapsedRealtime()<retry){fail("Wait a moment before trying again",change?28:create?1:7);return;}
+    String pw=a.getString(1),old=a.optString(2);
+    if(pw.isEmpty()||create==prefs.contains("toolsPassword")){lock();return;}
+    int id=session;checking=true;
+    new Thread(()->{
+      try{
+        boolean correct=create||Passwords.matches(this,"toolsPassword",change?old:pw);
+        String hash=correct&&(create||change)?Passwords.encode(pw):null;
+        runOnUiThread(()->{
+          checking=false;
+          if(id!=session)return;
+          if(!visible){lock();return;}
+          if(!correct){retry=SystemClock.elapsedRealtime()+1200;if(change)fail("Current password didn’t match",28);else emit("page",44);return;}
+          if(hash!=null){
+            SharedPreferences.Editor e=prefs.edit().putString("toolsPassword",hash);
+            if(create)e.putInt("face",a.optInt(3)).putString("displayName",a.optString(4));
+            if(!e.commit()){fail("Couldn’t save the password",change?28:1);return;}
+          }
+          unlocked=true;
+          LinkService.ensure(this);
+          init(change?27:!prefs.contains("openingType")?2:paired()?12:9);
+        });
+      }catch(Exception e){runOnUiThread(()->{checking=false;if(session==id)lock();});}
+    },"Verify password").start();
+  }
 
-  void transfer(Job job) {
-    if (State.prefs(this).getString("pairing", "").isEmpty()) {
-      State.message(this, "Connect to your laptop first.");
-      return;
+  final class Bridge {
+    @JavascriptInterface public void post(String json){
+      runOnUiThread(()->{
+        if(isDestroyed()||isFinishing())return;
+        try{dispatch(new JSONArray(json));}catch(Exception e){if(unlocked)fail("Try that again",12);else lock();}
+      });
     }
-    TransferDialog.start(this, job, this::update);
+  }
+  void dispatch(JSONArray a)throws Exception{
+    String op=a.getString(0);
+    if(op.equals("ready")){ready=true;lock();return;}
+    if(!visible)return;
+    switch(op){
+      case "pulse":view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);return;
+      case "lock":lock();return;
+      case "exit":finish();return;
+      case "hint":hint(a.getString(1));return;
+      case "torch":
+        if(checkSelfPermission(android.Manifest.permission.CAMERA)!=0){
+          if(!a.optBoolean(1))emit("page",5);
+          else requestPermissions(new String[]{android.Manifest.permission.CAMERA},81);
+        }else torch.toggle();
+        return;
+      case "create":case "verify":password(op,a);return;
+    }
+    if(!unlocked){lock();return;}
+    switch(op){
+      case "change":password(op,a);break;
+      case "status":emit("status",LinkService.connected);break;
+      case "style":prefs.edit().putInt("face",a.getInt(1)).putString("displayName",a.getString(2)).apply();init(27);break;
+      case "gesture":
+        int k=a.getInt(1),n=a.getInt(2),s=a.getInt(3);
+        if(k<0||k>7||n<1||n>10||s<5||s>60)throw new IllegalArgumentException();
+        prefs.edit().putInt("openingType",k).putInt("openingCount",n).putInt("openingTime",s).apply();lock();break;
+      case "scan":scan();break;
+      case "discover":discover(null);break;
+      case "activate":case "pair":pair(a.getInt(1),a.optString(2));break;
+      case "reconnect":LinkService.ensure(this);LinkService.reconnect();work(()->{Peers.refreshAddress(this);return Peers.reportNow(this);},ok->{LinkService.connected=(boolean)ok;init((boolean)ok?12:45);},45);break;
+      case "forget":forget();break;
+      case "files":pick();break;
+      case "folder":pickFolder(21);break;
+      case "photos":if(!paired())emit("page",9);else pickFolder(22);break;
+      case "send":{ArrayList<Uri> selected=files;files=null;if(selected!=null)transfer(()->Transfers.send(this,selected,null));break;}
+      case "zip":{Uri uri=tree;tree=null;if(uri!=null)transfer(()->Sharing.folder(this,uri));break;}
+      case "backup":enableBackup();break;
+      case "stopBackup":PhotoBackup.stop(this);init(22);break;
+      case "auto":background(a.getBoolean(1));init(27);break;
+      case "inbox":work(this::inbox,v->emit("inbox",v),15);break;
+      case "receive":receive();break;
+      case "jobs":history();break;
+      case "job":job(jobs.getJSONObject(a.getInt(1)));break;
+      case "active":case "pause":case "cancel":
+        if(task==null){history();break;}
+        if(op.equals("cancel")){task.cancel();task.paused=false;return;}
+        if(op.equals("pause"))task.paused=!task.paused;
+        emit("begin",task.paused);progress();break;
+      case "clipboard":
+        ClipData c=getSystemService(ClipboardManager.class).getPrimaryClip();
+        CharSequence t=c==null||c.getItemCount()==0?null:c.getItemAt(0).getText();
+        if(t==null||t.length()==0){hint("Copy some text first");break;}
+        clip=t.toString();if(clip.getBytes("UTF-8").length>32768){clip=null;hint("Choose up to 32 KB of text");break;}
+        emit("clip",args(clip,33));break;
+      case "read":work(()->Sharing.clip(this,"read",""),v->{clip=(String)v;if(clip.isEmpty())fail("Send text from your laptop first",21);else emit("clip",args(clip,34));},21);break;
+      case "push":String value=clip;clip=null;transfer(()->{Sharing.clip(this,"send",value);return "Choose Copy from phone on your laptop";});break;
+      case "copy":if(clip!=null)getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("WatchLink",clip));clip=null;emit("page",39);break;
+      case "sendText":String note=a.getString(1);transfer(()->Transfers.send(this,new ArrayList<>(),note));break;
+      case "execute":execute(a.getString(1));break;
+      case "apps":listApps();break;
+      case "rule":case "delete":saveRule(a);break;
+      case "speak":speak();break;
+      case "stopVoice":stopVoice();break;
+    }
   }
 
-  void history() {
-    openPanel(TransferHistoryActivity.class);
+  void work(Work job,Result callback,int fallback){
+    int id=session;
+    new Thread(()->{
+      try{
+        Object value=job.run();
+        runOnUiThread(()->{
+          if(id!=session||!unlocked)return;
+          try{callback.accept(value);}catch(Exception e){fail("Couldn’t finish that action",fallback);}
+        });
+      }catch(Exception e){
+        runOnUiThread(()->{if(id==session&&unlocked)fail("Check the laptop connection and try again",fallback);});
+      }
+    },"WatchLink request").start();
   }
-
-  void receive() {
-    transfer(() -> Transfers.receive(this));
+  void scan(){
+    if(checkSelfPermission(android.Manifest.permission.CAMERA)!=0){
+      requestPermissions(new String[]{android.Manifest.permission.CAMERA},71);return;
+    }
+    if(torch.on)torch.toggle();
+    scanner=new Scanner(this,fields->{if(unlocked){emit("page",10);hint("Finding laptop");discover(fields);}});
   }
-
-  void sendText() {
-    EditText note = new EditText(this);
-    note.setHint("Type or paste text");
-    new AlertDialog.Builder(this)
-      .setTitle("Send to laptop")
-      .setView(note)
-      .setPositiveButton("Send", (d, w) -> {
-        String s = note.getText().toString();
-        if (!s.trim().isEmpty()) transfer(() ->
-          Transfers.send(this, new ArrayList<Uri>(), s)
-        );
-      })
-      .setNegativeButton("Cancel", null)
-      .show();
+  @SuppressWarnings("unchecked")
+  void discover(String[] fields){
+    work(()->Peers.discover(this),v->{
+      List<JSONObject> found=(List<JSONObject>)v;
+      JSONArray saved=Peers.saved(this),list=new JSONArray();
+      nearby=new ArrayList<>();
+      for(int i=0;i<saved.length();i++){
+        JSONObject old=saved.getJSONObject(i);
+        for(Iterator<JSONObject> it=found.iterator();it.hasNext();){
+          JSONObject f=it.next();
+          if(ReconnectPolicy.sameLaptop(old.optString("id"),old.optString("pin"),f.optString("id"),f.optString("pin"))){
+            old.put("url",f.getString("url"));it.remove();
+          }
+        }
+        nearby.add(old);
+      }
+      for(JSONObject fresh:found){fresh.remove("token");nearby.add(fresh);}
+      int match=-1;
+      for(JSONObject f:nearby){
+        String pin=f.getString("pin");
+        if(fields!=null&&pin.equals(fields[1]))match=list.length();
+        list.put(new JSONObject().put("name",f.optString("name","Laptop")).put("pin",pin.substring(0,10)).put("saved",f.has("token")));
+      }
+      if(list.length()==0||fields!=null&&match<0){emit("page",45);return;}
+      if(match>=0&&nearby.get(match).has("token"))pair(match,"");
+      else emit("nearby",args(list,match,fields==null?"":fields[2]));
+    },45);
+  }
+  void pair(int index,String digits)throws Exception{
+    JSONObject peer=new JSONObject(nearby.get(index).toString());
+    if(!peer.has("token")&&!digits.matches("[0-9]{6}")){emit("page",9);return;}
+    if(peer.has("token"))hint("Connecting");
+    work(()->{
+      if(!peer.has("token")){
+        JSONObject reply=Peers.post(this,peer,"/native/pair",Peers.metadata(this).put("code",digits));
+        peer.put("token",reply.getString("token"));
+      }
+      synchronized(Transfers.MUTEX){Transfers.savePairing(this,peer.toString());}
+      return Peers.reportNow(this);
+    },ok->{LinkService.connected=(boolean)ok;LinkService.ensure(this);LinkService.reconnect();init((boolean)ok?12:45);},9);
+  }
+  void forget()throws Exception{
+    if(TransferDialog.busy.get()){hint("Finish the transfer first");return;}
+    String id=new JSONObject(prefs.getString("pairing","")).getString("id");
+    JSONArray saved=Peers.saved(this),next=new JSONArray();
+    for(int i=0;i<saved.length();i++)if(!id.equals(saved.getJSONObject(i).optString("id")))next.put(saved.get(i));
+    background(false);LinkService.connected=false;
+    prefs.edit().remove("pairing").putString("laptops",next.toString()).apply();init(9);
+  }
+  void background(boolean enable){
+    prefs.edit().putBoolean("autoReceive",enable).apply();
+    if(enable){
+      if(Build.VERSION.SDK_INT>=33)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},4);
+      LinkService.ensure(this);LinkService.reconnect();
+    }else{PhotoBackup.stop(this);stopService(new Intent(this,LinkService.class));}
+  }
+  void enableBackup()throws Exception{
+    if(tree==null||!paired()){emit("page",9);return;}
+    getContentResolver().takePersistableUriPermission(tree,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    prefs.edit().putString("photoTree",tree.toString())
+      .putString("photoPin",new JSONObject(prefs.getString("pairing","")).getString("pin"))
+      .putLong("photoSince",System.currentTimeMillis()).apply();
+    tree=null;background(true);init(22);
+  }
+  JSONArray inbox()throws Exception{
+    javax.net.ssl.HttpsURLConnection conn=Transfers.connection(this,"/native/inbox","GET");
+    try{
+      JSONArray all=new JSONArray(Transfers.response(conn)),names=new JSONArray();
+      for(int i=0;i<all.length();i++)names.put(all.getJSONObject(i).getString("name"));
+      return names;
+    }finally{conn.disconnect();}
+  }
+  void history(){
+    jobs=Jobs.all(this);JSONArray list=new JSONArray();
+    try{
+      for(int i=0;i<jobs.length();i++){
+        JSONObject j=jobs.getJSONObject(i);
+        list.put(new JSONObject().put("name",j.optString("name")).put("state",j.optString("state"))
+          .put("complete","complete".equals(j.optString("state"))));
+      }
+      emit("jobs",args(list,task!=null));
+    }catch(Exception e){hint("Couldn’t load history");}
+  }
+  void job(JSONObject j)throws Exception{
+    if("complete".equals(j.optString("state"))){
+      Uri uri=Uri.parse(j.optString("uri",j.optString("source")));
+      if(!"content".equals(uri.getScheme())){hint("Open this file in its original app");return;}
+      String mime=getContentResolver().getType(uri);
+      startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri,mime==null?"*/*":mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+    }else if(j.has("size"))transfer(()->Jobs.retry(this,j));
+    else hint("Send this file again to retry");
+  }
+  void progress(){
+    if(!unlocked||task==null)return;
+    Transfers.Progress p=Transfers.current;
+    int pct=p.total>0?(int)Math.min(100,p.done*100/p.total):0;
+    emit("transfer",args(p.stage+" "+p.name,TransferDialog.bytes(p.done)+(p.total>0?" of "+TransferDialog.bytes(p.total):""),pct));
+  }
+  void transfer(Job job){
+    if(!paired()){emit("page",9);return;}
+    if(task!=null){hint("Finish the current transfer first");return;}
+    task=new Transfers.Control();
+    Transfers.Control control=task;
+    emit("begin",false);
+    TransferDialog.waiting.incrementAndGet();
+    new Thread(()->{
+      boolean acquired=false,ok=false;
+      String message="Transfer cancelled";
+      try{
+        while(!control.cancelled&&!(acquired=TransferDialog.busy.compareAndSet(false,true)))Thread.sleep(200);
+        if(acquired){
+          TransferDialog.active=control;Transfers.control.set(control);
+          Transfers.observe((stage,name,done,total)->{
+            LinkService svc=LinkService.instance;
+            if(svc!=null)svc.update(stage+" / "+name,done,total,false);
+            runOnUiThread(this::progress);
+          });
+          message=job.run();ok=true;
+        }
+      }catch(Exception e){if(!control.cancelled)message="Check the connection and retry in transfer history";}
+      finally{
+        TransferDialog.waiting.decrementAndGet();
+        if(acquired){
+          Transfers.observe(null);Transfers.control.remove();TransferDialog.active=null;TransferDialog.busy.set(false);
+          LinkService svc=LinkService.instance;
+          if(svc!=null)svc.update("Connected",0,-1,true);
+        }
+      }
+      JSONArray result=args(ok,message);
+      runOnUiThread(()->{task=null;if(unlocked)emit("finish",result);});
+    },"WatchLink transfer").start();
+  }
+  void listApps(){
+    work(()->{
+      JSONArray out=new JSONArray();
+      List<ResolveInfo> list=getPackageManager().queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0);
+      list.sort(new ResolveInfo.DisplayNameComparator(getPackageManager()));
+      for(ResolveInfo r:list)out.put(new JSONObject().put("name",r.loadLabel(getPackageManager()).toString()).put("pkg",r.activityInfo.packageName));
+      return out;
+    },v->{apps=(JSONArray)v;emit("apps",apps);},24);
+  }
+  void saveRule(JSONArray a)throws Exception{
+    JSONArray rows=Actions.rules(this);int i=a.getInt(1);
+    if(a.getString(0).equals("delete"))rows.remove(i);
+    else{
+      String phrase=a.getString(2).trim().toLowerCase(Locale.ROOT).replaceAll("\\s+"," "),action=a.getString(3);
+      if(!phrase.matches("[a-z' ]{2,60}")){hint("Use a short English phrase");return;}
+      for(int j=0;j<rows.length();j++)if(i!=j&&rows.getJSONObject(j).getString("phrase").equals(phrase)){hint("Phrase already used");return;}
+      JSONObject rule=new JSONObject().put("phrase",phrase).put("action",action);
+      if(i<0)rows.put(rule);else rows.put(i,rule);
+    }
+    Actions.save(this,rows);emit("rules",rows);
+  }
+  void stopVoice(){if(speech!=null){speech.destroy();speech=null;}}
+  void receive(){transfer(()->Transfers.receive(this));}
+  public void onRequestPermissionsResult(int code,String[] names,int[] results){
+    super.onRequestPermissionsResult(code,names,results);
+    boolean allowed=results.length>0&&results[0]==0;
+    if(code==81){if(allowed)torch.toggle();else emit("page",47);}
+    if(!unlocked)return;
+    if(code==71){if(allowed)scan();else fail("Use the six digits instead",9);}
+    if(code==3){if(allowed)speak();else emit("page",24);}
+    if(code==4&&!allowed)hint("Notifications are off");
   }
 
   void pick() {
@@ -295,50 +430,6 @@ public class MainActivity extends PanelActivity {
       .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
     picking = true;
     startActivityForResult(i, 20);
-  }
-
-  void pushClipboard() {
-    ClipboardManager cm = getSystemService(ClipboardManager.class);
-    ClipData clip = cm.getPrimaryClip();
-    CharSequence raw =
-      clip == null || clip.getItemCount() == 0
-        ? null
-        : clip.getItemAt(0).getText();
-    if (raw == null || raw.length() == 0) {
-      State.message(this, "Copy some text first");
-      return;
-    }
-    String value = raw.toString();
-    if (
-      value.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 32768
-    ) {
-      State.message(this, "Choose up to 32 KB of text");
-      return;
-    }
-    new AlertDialog.Builder(this)
-      .setTitle("Send clipboard to your paired laptop?")
-      .setMessage("Available for five minutes")
-      .setNegativeButton("Cancel", null)
-      .setPositiveButton("Send", (d, w) ->
-        transfer(() -> {
-          Sharing.clip(this, "send", value);
-          return "Choose Copy from phone on your laptop";
-        })
-      )
-      .show();
-  }
-
-  void pullClipboard() {
-    transfer(() -> {
-      String data = Sharing.clip(this, "read", "");
-      if (data.isEmpty()) return "Send clipboard from your laptop first";
-      runOnUiThread(() -> {
-        if (unlocked && !isFinishing() && !isDestroyed()) getSystemService(
-          ClipboardManager.class
-        ).setPrimaryClip(ClipData.newPlainText("WatchLink", data));
-      });
-      return "Copied from laptop";
-    });
   }
 
   void pickFolder(int code) {
@@ -352,73 +443,18 @@ public class MainActivity extends PanelActivity {
     );
   }
 
-  void backup(Uri uri) {
-    try {
-      org.json.JSONObject target = new org.json.JSONObject(
-        State.prefs(this).getString("pairing", "")
-      );
-      String pin = target.getString("pin");
-      new AlertDialog.Builder(this)
-        .setTitle("Back up to " + target.getString("name") + "?")
-        .setMessage(
-          "New photos in this folder will transfer over Wi-Fi, even while locked. Background receiving will turn on."
-        )
-        .setNegativeButton("Cancel", null)
-        .setPositiveButton("Enable", (d, w) -> {
-          try {
-            getContentResolver().takePersistableUriPermission(
-              uri,
-              Intent.FLAG_GRANT_READ_URI_PERMISSION
-            );
-            State.prefs(this)
-              .edit()
-              .putString("photoTree", uri.toString())
-              .putString("photoPin", pin)
-              .putLong("photoSince", System.currentTimeMillis())
-              .putBoolean("autoReceive", true)
-              .apply();
-            if (Build.VERSION.SDK_INT >= 33) requestPermissions(
-              new String[] { "android.permission.POST_NOTIFICATIONS" },
-              4
-            );
-            LinkService.ensure(this);
-            LinkService.reconnect();
-            home();
-          } catch (Exception e) {
-            State.message(this, "Choose a local camera folder");
-          }
-        })
-        .show();
-    } catch (Exception e) {
-      State.message(this, "Connect a laptop first");
-    }
-  }
-
-  protected void onActivityResult(int code, int result, Intent data) {
-    super.onActivityResult(code, result, data);
-    picking = false;
-    if (
-      unlocked && data != null && result == RESULT_OK && data.getData() != null
-    ) {
-      Uri tree = data.getData();
-      if (code == 21) {
-        new AlertDialog.Builder(this)
-          .setTitle("Send folder and subfolders?")
-          .setMessage("Hidden names starting with a dot are skipped")
-          .setPositiveButton("Send ZIP", (d, w) ->
-            transfer(() -> Sharing.folder(this, tree))
-          )
-          .setNegativeButton("Cancel", null)
-          .show();
-        return;
-      }
-      if (code == 22) {
-        backup(tree);
-        return;
-      }
+  protected void onActivityResult(int code,int result,Intent data){
+    super.onActivityResult(code,result,data);
+    picking=false;
+    if(!unlocked||data==null||result!=RESULT_OK)return;
+    if((code==21||code==22)&&data.getData()!=null){
+      tree=data.getData();
+      String label=tree.getLastPathSegment();
+      emit("files",args(label==null?"Folder":label.substring(label.lastIndexOf(58)+1),code==21?32:36));
+      return;
     }
     if (code != 20 || !unlocked || data == null || result != RESULT_OK) return;
-    ArrayList<Uri> files = new ArrayList<>();
+    files = new ArrayList<>();
     if (data.getClipData() != null) for (
       int i = 0;
       i < data.getClipData().getItemCount();
@@ -432,7 +468,12 @@ public class MainActivity extends PanelActivity {
           Intent.FLAG_GRANT_READ_URI_PERMISSION
         );
       } catch (SecurityException ignored) {}
-    transfer(() -> Transfers.send(this, files, null));
+    if(files.isEmpty())return;
+    String name=files.size()+" files";
+    if(files.size()==1)try(android.database.Cursor cursor=getContentResolver().query(files.get(0),new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){
+      if(cursor!=null&&cursor.moveToFirst())name=cursor.getString(0);
+    }catch(Exception ignored){}
+    emit("files",args(name,16));
   }
 
   void execute(String words) {
@@ -489,30 +530,12 @@ public class MainActivity extends PanelActivity {
     audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, key));
   }
 
-  public void onRequestPermissionsResult(
-    int code,
-    String[] permissions,
-    int[] result
-  ) {
-    super.onRequestPermissionsResult(code, permissions, result);
-    if (code == 81 && result.length > 0 && result[0] == 0) screen.toggle();
-    if (
-      code == 3 &&
-      result.length > 0 &&
-      result[0] == PackageManager.PERMISSION_GRANTED &&
-      unlocked
-    ) speak();
-  }
-
   void speak() {
     if (
       Build.VERSION.SDK_INT < 31 ||
       !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
     ) {
-      State.message(
-        this,
-        "Offline speech is unavailable. Type a command instead."
-      );
+      emit("page",24);hint("Offline speech unavailable. Type a command instead");
       return;
     }
     if (checkSelfPermission("android.permission.RECORD_AUDIO") != 0) {
@@ -528,6 +551,8 @@ public class MainActivity extends PanelActivity {
         }
 
         public void onResults(Bundle b) {
+          if(!unlocked||speech==null)return;
+          emit("page",24);
           ArrayList<String> matches = b.getStringArrayList(
             SpeechRecognizer.RESULTS_RECOGNITION
           );
@@ -535,7 +560,9 @@ public class MainActivity extends PanelActivity {
         }
 
         public void onError(int code) {
-          State.message(MainActivity.this, "Try again or type a command.");
+          if(!unlocked||speech==null)return;
+          emit("page",24);
+          hint("Try again or type a command");
         }
 
         public void onBeginningOfSpeech() {}

@@ -45,7 +45,7 @@ final class Peers {
   static JSONObject metadata(Context c) throws JSONException {
     return new JSONObject()
       .put("id", phoneId(c))
-      .put("name", Build.MODEL)
+      .put("name", State.prefs(c).getString("displayName", Build.MODEL))
       .put("sdk", Build.VERSION.SDK_INT)
       .put("capabilities", new JSONObject().put("files", true));
   }

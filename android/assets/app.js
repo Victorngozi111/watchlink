@@ -1,0 +1,233 @@
+'use strict';
+const root=document.getElementById('app'), $=id=>document.getElementById(id);
+const safe=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const ask=(op,...args)=>Phone.post(JSON.stringify([op,...args]));
+const val=id=>$(id)?.value||'';
+const input=(id,label,value='',kind='text')=>'<input autocomplete="off" autocapitalize="off" spellcheck="false" id="'+id+'" type="'+kind+'" placeholder="'+label+'" aria-label="'+label+'" value="'+safe(value)+'">';
+const pass=(id,label)=>input(id,label,'','password');
+const step=(label,key,v)=>'<div class="step"><b>'+label+'</b><button onclick="change('+key+',-1)">−</button><strong>'+v+'</strong><button onclick="change('+key+',1)">+</button></div>';
+let state={}, laptop='', device='', timer, rules=[], rule=-1, phrase='', action='play', apps=[], startPage=0;
+let clipboard='', draft='', file='', nearby=[], chosen=0, scanCode='', jobs=[], active=false;
+const actions={play:'Play music',pause:'Pause music',next:'Next track',previous:'Previous track',volume_up:'Turn up volume',volume_down:'Turn down volume',send:'Send files',receive:'Receive files',history:'Transfer history',lock:'Lock WatchLink',app:'Open an app'};
+function init(s,n){
+  state=s; laptop=safe(s.laptop||'My laptop'); device=s.name;
+  style=s.style; type=s.type; count=s.count; seconds=Math.max(5,s.seconds);
+  rules=s.rules||[];startPage=n;light=s.light;
+  if(!s.unlocked){clipboard=draft=file=phrase=scanCode='';jobs=[];nearby=[];apps=[];active=false}
+  show(n);
+}
+function choose(i){type=i;change(0,0)}
+function change(k,d){
+  if(k)seconds=Math.max(5,Math.min(60,seconds+d));
+  else {count=Math.max(1,Math.min(10,count+d));seconds=Math.max(5,count*(type===5?3:2))}
+  show(2);
+}
+function show(n,html){
+  clearTimeout(timer);clearTimeout(delay);current=n;
+  root.onpointerdown=root.onpointermove=root.onpointerup=root.onpointercancel=null;
+  if(n!==33 && n!==34)clipboard="";
+  root.className=n===6?'body pad':'body';
+  root.innerHTML=html??layout(n);root.scrollTop=0;
+  if(n===6||n===3)bindGesture(n===6?root:$('practice'));
+  if(n===12)ask('status');
+  if(n===26)$('search').oninput=()=>listApps();
+  if(n===7||n===44)$('pw').onkeydown=e=>{if(e.key==='Enter')openPage(103)};
+}
+function layout(n){
+ switch(n){
+ case 0:return phoneTop(state.unlocked?27:-1)+h('Make it yours')+p('Choose a look for your start screen.')+mid(hero(styles[style])+'<h2>'+names[style]+'</h2>')+'<div class="pair">'+styles.map((k,i)=>'<button aria-label="'+names[i]+'" class="mini" style="opacity:'+(i===style?1:.5)+'" onclick="device=val(\'device\');style='+i+';show(0)">'+I(k)+'</button>').join('')+'</div>'+input('device','Device name',device)+btn(state.unlocked?'Save':'Continue',100);
+ case 1:return page('Set a password',hero('KeyRound')+pass('pw','Password')+pass('confirm','Confirm password')+p('Any character works. Longer passwords are harder to guess.')+end+btn('Continue',101),0);
+ case 2:return page('Choose a gesture','<div class="tiles tight">'+types.map((t,i)=>'<button class="tile '+(i===type?'chosen':'')+'" onclick="choose('+i+')">'+I(symbols[i])+t+'</button>').join('')+'</div>'+step('Repeats',0,count)+step('Time limit',1,seconds+' s')+p('Take up to '+seconds+' seconds for all '+count+' repeats.')+end+btn('Practise',3),state.configured?27:12);
+ case 3:return page('Try it now',p(type===5?'Draw circles in either direction. You can keep your finger down.':types[type]+' '+count+' times in the area below.')+'<div id="practice" class="pad center grow"><div class="circle">'+I(symbols[type])+'</div><h2 id="progress">0 of '+count+'</h2>'+p('Start when you’re ready')+'</div>'+sub('Change gesture',2),2);
+ case 4:return page('That worked',mid(hero('Check')+'<h2>'+types[type]+' × '+count+'</h2>'+p('Up to '+seconds+' seconds'))+btn('Save and lock',102)+sub('Change gesture',2),3);
+ case 5:return mid(hero('Flashlight')+h('Use the flashlight?')+p('Android needs camera access to turn on the flash. The torch doesn’t take photos or record video.'))+btn('Continue',104)+sub('Not now',6);
+ case 6:return mid(h(names[state.style])+'<button class="power '+(light?'lit':'')+'" aria-label="Toggle flashlight" onclick="powerClick(event)">'+I('Power')+'</button><h2 id="light">'+(light?'Torch on':'Torch off')+'</h2>'+(state.connected?p('Laptop connected'):''));
+ case 7:case 44:return phoneTop(6)+mid(hero('LockKeyhole')+h(n===7?'Welcome back':'Try again')+p(n===7?'Enter your password':'That password didn’t match.')+pass('pw','Password'))+btn('Unlock',103)+sub('Back to torch',6);
+ case 8:return wait('Unlocking','Checking your password on this phone');
+ case 9:return page('Connect a laptop',mid(art+p('Open WatchLink on your laptop and join the same Wi-Fi or hotspot.'))+btn('Scan QR code',10,'ScanLine')+sub('Find nearby laptops',105)+sub('Skip for now',12),12);
+ case 10:return page('Scan the code',mid(hero('QrCode')+p('Use the camera to scan the code on your laptop.'))+btn('Open camera',106)+sub('Enter code instead',105),9);
+ case 11:return wait('Waiting for approval','Approve this phone on '+safe(nearby[chosen]?.name||'your laptop')+'.');
+ case 12:return phoneTop(6,true)+h(laptop)+'<button id="status" style="text-align:left;font-weight:bold" class="blue" onclick="openPage(30)">'+(state.connected?'Connected':state.laptop?'Check connection':'Connect a laptop')+'</button>'+art+btn('Movie mode',13,'Play')+'<div class="tiles">'+tile('Send','Send files',15)+tile('Clipboard','Clipboard',21)+tile('Monitor','Mirror screen',14)+tile('Video','Record screen',23)+'</div>'+tabs(12);
+ case 13:return page('Movie mode',art+cell('Laptop',laptop,30,state.connected?'Connected':'Check connection')+p('On your laptop, open Mirror and choose Movie mode. Start with automatic timing. Adjust it if the sound drifts.')+end+btn('Screen mirror',14,'Monitor'));
+ case 14:return page('Screen mirror',mid(art+p('Use a cable or approved wireless debugging. Start and stop mirroring from WatchLink on your laptop.'))+btn('Back home',12));
+ case 15:return phoneTop(12,true)+h('Files')+cell('Files','Send files',107,'Photos, videos and documents')+cell('Folder','Send a folder',108,'Pack as ZIP')+cell('Inbox','Receive files',109)+cell('History','Transfer history',110)+cell('Image','Photo backup',22)+tabs(15);
+ case 16:return page('Send to '+laptop+'?',mid(hero('FileImage')+'<h2>'+safe(file)+'</h2>')+btn('Send file',111,'Send')+sub('Cancel',15),15);
+ case 17:case 18:return page(n===17?'Sending':'Transfer paused',mid(hero(n===17?'Upload':'Pause')+'<h2 id="stage">Connecting</h2><div style="width:100%"><div class="progress"><i id="fill" style="width:0%"></i></div><p id="amount"></p></div>')+btn(n===17?'Pause':'Resume',112,n===17?'Pause':'Play')+sub('Cancel transfer',113)+sub('View history',110),15);
+ case 20:return page('Transfer history',(active?cell('Upload','Active transfer',114):'')+(jobs.length?jobs.map((j,i)=>cell(j.complete?'Check':'RefreshCw',safe(j.name),1000+i,safe(j.state))).join(''):p('No transfers yet'))+end+sub('Refresh',110),15);
+ case 21:return page('Clipboard',cell('Copy','Send clipboard',115,'Review before sending')+cell('Download','Copy from laptop',116)+cell('Text','Type a message',35)+end+p('Clipboard access starts when you tap.'));
+ case 22:return page('Photo backup',mid(hero('Image')+p(state.backup?'New photos go to '+laptop+'.':'Send new photos from a folder you choose to '+laptop+'.'))+cell('Folder',state.backup?'Stop backup':'Choose folder',state.backup?117:118)+sub('Cancel',15),15);
+ case 23:return page('Record screen',mid(hero('Video')+h('Ready to record?')+p('Choose Record in WatchLink on your laptop. Anything on your screen may appear in the silent video.'))+btn('Recording controls',37,'Video')+sub('Cancel',12));
+ case 24:return phoneTop(12,true)+h('Commands')+btn('Speak a command',38,'Mic')+input('words','Type a command')+sub('Run command',119)+cell('Plus','Add command',120)+cell('AppWindow','Open an app',121)+tabs(24)+rules.map((r,i)=>cell('Music',safe(r.phrase),2000+i,safe(actions[r.action]||r.action.slice(4)))).join('');
+ case 25:return page(rule<0?'New command':'Edit command',p('When I say')+input('phrase','Your phrase',phrase)+p('Do this')+cell('Music',safe(actions[action]||action.slice(4)),40)+end+btn('Save command',122)+(rule>=0?sub('Delete command',123):'')+sub('Cancel',24),24);
+ case 26:return page('Choose an app',input('search','Search apps')+'<div id="apps" class="body" style="height:auto">'+appList('')+'</div>',25);
+ case 27:return phoneTop(12)+h('Settings')+cell('Laptop','My devices',30)+cell('Fingerprint','Opening gesture',2)+cell('Palette','Start screen',0)+cell('KeyRound','Change password',28)+cell('Bell','Background transfers',41)+cell('Info','Help and privacy',29)+sub('Lock now',6)+tabs(27);
+ case 28:return page('Change password',pass('old','Current password')+pass('pw','New password')+pass('confirm','Confirm new password')+p('Use a longer password for better protection.')+end+btn('Save password',124),27);
+ case 29:return page('Help and privacy',p('WatchLink connects your phone and laptop on the same local network.')+cell('Camera','Camera and flash',10)+cell('Mic','Microphone',38)+cell('Folder','Files and photos',22)+cell('Bell','Notifications',41)+end+p('Forgot the gesture? Hold the WatchLink icon and choose Unlock.'),27);
+ case 30:return page('My devices',(state.laptop?cell('Laptop',laptop,12,state.connected?'Connected':'Paired')+cell('RefreshCw','Reconnect',125):'')+cell('ScanLine','Pair another laptop',9)+cell('Laptop','Nearby and saved',105)+(state.laptop?sub('Forget this laptop',42):''),27);
+ case 31:return page('Enter the code',p('Check the ID on '+safe(nearby[chosen].name)+'. It should start with '+safe(nearby[chosen].pin)+'.')+input('code','Six digits',scanCode,'tel')+end+btn('Connect',126),9);
+ case 32:return page('Send this folder?',mid(hero('Folder')+h(safe(file))+p('All visible files and subfolders will be included in the ZIP.'))+btn('Send ZIP',127)+sub('Cancel',15),15);
+ case 33:case 34:return page(n===33?'Send to '+laptop+'?':'From '+laptop,'<div class="paper" style="white-space:pre-wrap">'+safe(clipboard)+'</div>'+end+btn(n===33?'Send text':'Copy text',n===33?128:129)+sub('Cancel',21),21);
+ case 35:return page('Send text','<textarea id="message" placeholder="Write something for your laptop"></textarea>'+end+btn('Send',130),21);
+ case 36:return page('Back up '+safe(file)+'?',p('New photos will go to '+laptop+' even when the app is closed. Background transfers will turn on.')+end+btn('Start backup',131)+sub('Cancel',15),22);
+ case 37:return page('Recording',mid(hero('Video')+p('Check the recording indicator on your laptop. Use Stop there to finish and save the video.'))+btn('Back home',12),23);
+ case 38:return page('Use the microphone?',mid(hero('Mic')+p('Listen for one command on this phone. You can also type it.'))+btn('Continue',132)+sub('Type instead',24),24);
+ case 39:return mid(hero('Check')+h('Done'))+btn('Back home',12);
+ case 40:return page('Choose an action',Object.values(actions).map((a,i)=>cell('Music',a,3000+i)).join(''),25);
+ case 41:return page('Background transfers',mid(hero('Bell')+p(state.auto?'Turn off background transfers and photo backup?':'Receive files while the app is closed. A notification shows when WatchLink is running.'))+btn(state.auto?'Turn off':'Enable transfers',133)+sub('Cancel',27),27);
+ case 42:return page('Forget '+laptop+'?',p('You’ll need to pair again to reconnect.')+end+btn('Forget laptop',134)+sub('Cancel',30),30);
+ case 43:return page('Try again',mid(hero('Timer')+h('Take your time')+p('Try again or give yourself a little longer.'))+btn('Try again',3)+(seconds<60?sub('Add 5 seconds',135):'')+sub('Change gesture',2),2);
+ case 45:return page('Laptop unavailable',mid(art+p('Check that both devices are on the same Wi-Fi and WatchLink is open.'))+btn('Try again',105)+sub('Choose a laptop',30),9);
+ case 46:return page('Listening',mid(hero('Mic')+p('Say one command'))+btn('Stop listening',136),24);
+ case 47:return page('Camera unavailable',mid(hero('CameraOff')+p('Allow camera access in Android settings to use the flash.'))+btn('Back to torch',6),6);
+ }
+}
+function appList(q){return apps.map((a,i)=>a.name.toLowerCase().includes(q.toLowerCase())?cell('AppWindow',safe(a.name),4000+i):'').join('')}
+function listApps(){$('apps').innerHTML=appList(val('search'))}
+function busy(label){show(-2,wait(label,''))}
+function fail(msg,n){show(-3,mid(hero('Info')+p(safe(msg)))+btn('Go back',n))}
+function openPage(n){
+ if(current===46)ask('stopVoice');
+ if(n>=4000){action='app:'+apps[n-4000].pkg;return show(25)}
+ if(n>=3000){action=Object.keys(actions)[n-3000];return action==='app'?ask('apps'):show(25)}
+ if(n>=2000){rule=n-2000;({phrase,action}=rules[rule]);return show(25)}
+ if(n>=1000)return ask('job',n-1000);
+ if(n>=500){chosen=n-500;scanCode='';return nearby[chosen].saved?ask('activate',chosen):show(31)}
+ switch(n){
+ case -1:return ask('exit');
+ case 6:if(state.unlocked)return ask('lock');break;
+ case 2:if(current===27){type=state.type;count=state.count;seconds=Math.max(5,state.seconds)}break;
+ case 0:if(current===27){style=state.style;device=state.name}break;
+ case 12:if(current===2&&!state.configured)return ask('lock');break;
+ case 40:phrase=val('phrase');break;
+ case 100:device=val('device').trim().slice(0,50)||'My phone';return state.unlocked?ask('style',style,device):show(1);
+ case 101:case 124:{
+  const pw=val('pw'),old=val('old');
+  if(!pw||pw!==val('confirm'))return ask('hint','Enter the same password twice');
+  busy('Saving password');return ask(n===101?'create':'change',pw,old,style,device)}
+ case 102:return ask('gesture',type,count,seconds);
+ case 103:{const pw=val('pw');if(!pw)return;show(8);return ask('verify',pw)}
+ case 104:show(6);return ask('torch',true);
+ case 105:busy('Finding laptops');return ask('discover');
+ case 106:return ask('scan');
+ case 107:return ask('files');
+ case 108:return ask('folder');
+ case 109:busy('Checking inbox');return ask('inbox');
+ case 110:return ask('jobs');
+ case 111:return ask('send');
+ case 112:return ask('pause');
+ case 113:return ask('cancel');
+ case 114:return ask('active');
+ case 115:return ask('clipboard');
+ case 116:busy('Checking clipboard');return ask('read');
+ case 117:return ask('stopBackup');
+ case 118:return ask('photos');
+ case 119:return ask('execute',val('words'));
+ case 120:case 121:rule=-1;phrase='';action='play';return n===121?ask('apps'):show(25);
+ case 122:return ask('rule',rule,val('phrase'),action);
+ case 123:return ask('delete',rule);
+ case 125:busy('Reconnecting');return ask('reconnect');
+ case 126:{const code=val('code');if(!/^\d{6}$/.test(code))return ask('hint','Enter six digits');show(11);return ask('pair',chosen,code)}
+ case 127:return ask('zip');
+ case 128:return ask('push');
+ case 129:return ask('copy');
+ case 130:if(val('message').trim())ask('sendText',val('message'));return;
+ case 131:return ask('backup');
+ case 132:show(46);return ask('speak');
+ case 133:return ask('auto',!state.auto);
+ case 134:return ask('forget');
+ case 135:seconds=Math.min(60,seconds+5);return show(3);
+ case 136:return show(24);
+ case 137:return ask('receive');
+ }
+ show(n)
+}
+function report(op,v){
+ switch(op){
+ case 'init':return init(v[0],v[1]);
+ case 'status':state.connected=v;if($('status'))$('status').textContent=v?'Connected':state.laptop?'Paired':'Connect a laptop';break;
+ case 'light':light=v;if($('light')){$('light').textContent=v?'Torch on':'Torch off';root.querySelector('.power').classList.toggle('lit',v)}break;
+ case 'page':return show(v);
+ case 'fail':return fail(v[0],v[1]);
+ case 'apps':apps=v;return show(26);
+ case 'rules':rules=v;return show(24);
+ case 'files':file=v[0];return show(v[1]);
+ case 'clip':clipboard=v[0];return show(v[1]);
+ case 'jobs':jobs=v[0];active=v[1];return show(20);
+ case 'inbox':return show(19,page('Receive files',p('From '+laptop)+(v.length?v.map(x=>'<div class="paper">'+safe(x)+'</div>').join('')+end+btn('Receive all',137,'Download'):mid(p('No files waiting'))+btn('Refresh',109)),15));
+ case 'nearby':nearby=v[0];chosen=v[1];scanCode=v[2];if(chosen>=0)return show(31);
+ return show(30,page('Choose a laptop',nearby.map((a,i)=>cell('Laptop',safe(a.name),500+i,a.saved?'Saved':'Nearby')).join('')+end+sub('Search again',105)+btn('Scan QR code',10),9));
+ case 'begin':active=true;return show(v?18:17);
+ case 'transfer':if(![17,18].includes(current))break;
+ $('stage').textContent=v[0];$('amount').textContent=v[1];$('fill').style.width=v[2]+'%';break;
+ case 'finish':active=false;if(current===20)return ask('jobs');if(![17,18].includes(current))break;
+ return show(39,mid(hero(v[0]?'Check':'Info')+h(v[0]?'Done':'Interrupted')+p(safe(v[1])))+btn('Back home',12)+sub('Transfer history',110));
+ }
+}
+function back(){
+ if([6,0,12].includes(current)&&!state.unlocked)return ask('exit');
+ if(current===12)return ask('lock');
+ if(current===11||current===8||current===-2)return ask('lock');
+ if(current===46)return openPage(136);
+ const b=root.querySelector('.top button')||root.querySelector('.sub')||root.querySelector('.btn');
+ if(b)b.click();else ask('lock')
+}
+let suppress=0;
+function powerClick(e){if(!e.detail||Date.now()>suppress)ask('torch',false)}
+function bindGesture(area){
+ const practice=current===3;
+ const mode=practice?type:state.type, target=practice?count:state.count;
+ const limit=1000*Math.max(5,practice?seconds:state.seconds);
+ let hits=0,start=0,track=null,points=[];
+ function cancel(){hits=0;start=0;points=[];track=null;clearTimeout(timer)}
+ function hit(){
+   if(!track)return;
+   if(performance.now()-start>limit){cancel();if(practice)show(43);return}
+   hits++; ask('pulse');
+   if(practice)$('progress').textContent=hits+' of '+target;
+   if(hits>=target){cancel();suppress=Date.now()+400;show(practice?4:7)}
+ }
+ area.onpointerdown=e=>{
+   if(!e.isPrimary)return cancel();
+   if(e.target.closest(".power"))suppress=0;
+   const button=e.target.closest('button');
+   if(button&&mode!==5&&mode!==2&&mode!==3&&mode!==4){cancel();return}
+   if(!start){start=performance.now();timer=setTimeout(()=>{cancel();if(practice)show(43)},limit)}
+   track={x:e.clientX,y:e.clientY,time:performance.now(),max:0,id:e.pointerId};
+   points=[[track.x,track.y]];if(!button)area.setPointerCapture(e.pointerId);
+ };
+ area.onpointermove=e=>{
+  if(!track||track.id!==e.pointerId)return;
+  const x=e.clientX,y=e.clientY;
+  track.max=Math.max(track.max,Math.hypot(x-track.x,y-track.y));
+  if(track.max>15)suppress=Date.now()+500;
+  if(mode!==5||Math.hypot(x-points.at(-1)[0],y-points.at(-1)[1])<3)return;
+  points.push([x,y]);if(points.length>450)points.shift();
+  if(points.length>=9&&circle(points)){points=[[x,y]];hit()}
+ };
+ area.onpointercancel=cancel;
+ area.onpointerup=e=>{
+   if(!track||e.pointerId!==track.id)return;
+   const t=track,dx=e.clientX-t.x,dy=e.clientY-t.y,dt=performance.now()-t.time;
+   const r=area.getBoundingClientRect(),tap=t.max<22&&dt<550;
+   const corner=tap&&t.y-r.top<r.height*.35;
+   if(t.max>15)suppress=Date.now()+400;
+   if([tap,t.max<22&&dt>=450,dy< -45&&-dy>Math.abs(dx),dy>45&&dy>Math.abs(dx),dx< -45&&-dx>Math.abs(dy),false,corner&&t.x-r.left<r.width*.4,corner&&r.right-t.x<r.width*.4][mode])hit();
+   track=null;
+ };
+}
+function circle(points){
+ const xs=points.map(a=>a[0]),ys=points.map(a=>a[1]);
+ const l=Math.min(...xs),t=Math.min(...ys),w=Math.max(...xs)-l,h=Math.max(...ys)-t;
+ if(Math.min(w,h)<42||Math.max(w,h)>2.2*Math.min(w,h))return false;
+ if(Math.hypot(xs.at(-1)-xs[0],ys.at(-1)-ys[0])>.33*Math.max(w,h))return false;
+ let angle=0,prev;
+ for(const [x,y] of points){
+  const dx=(x-l)/w-.5,dy=(y-t)/h-.5;
+  if(Math.hypot(dx,dy)<.14)return false;
+  const a=Math.atan2(dy,dx);
+  if(prev!==undefined)angle+=Math.atan2(Math.sin(a-prev),Math.cos(a-prev));
+  prev=a;
+ }
+ return Math.abs(angle)>5.5;
+}
+ask('ready');

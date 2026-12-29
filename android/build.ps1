@@ -17,7 +17,7 @@ try {
   if(!(Test-Path $scanner)){Invoke-WebRequest https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.4/core-3.5.4.jar -OutFile $scanner}
   if((Get-FileHash $scanner).Hash -ne '71DE5D89341B5FCF5DD89DA7F44E84D825D0E084CDF3EC77C9ABE26B0F0CEB13'){throw "Unexpected ZXing download"}
   Invoke-BuildStep "$tools/aapt2.exe" @('compile','--dir','res','-o',"$out/resources.zip")
-  Invoke-BuildStep "$tools/aapt2.exe" @('link','-o',"$out/base.apk",'-I',$jar,'--manifest','AndroidManifest.xml','--java',"$out/java","$out/resources.zip")
+  Invoke-BuildStep "$tools/aapt2.exe" @('link','-A','assets','-o',"$out/base.apk",'-I',$jar,'--manifest','AndroidManifest.xml','--java',"$out/java","$out/resources.zip")
   $sources=@(Get-ChildItem src,"$out/java" -Recurse -Filter *.java | ForEach-Object {$_.FullName})
   Invoke-BuildStep "$Jdk/bin/javac.exe" (@('-encoding','UTF-8','--release','11','-classpath',"$jar;$scanner",'-d',"$out/classes")+$sources)
   Invoke-BuildStep "$Jdk/bin/jar.exe" @('cf',"$out/app.jar",'-C',"$out/classes",'.')

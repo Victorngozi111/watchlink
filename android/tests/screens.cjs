@@ -1,0 +1,50 @@
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const {JSDOM}=require('jsdom');
+const html=fs.readFileSync(__dirname+'/../assets/index.html','utf8').replace('<script src="app.js"></script>','<script>'+fs.readFileSync(__dirname+'/../assets/app.js','utf8')+'</script>');
+const calls=[],errors=[];
+const dom=new JSDOM(html,{runScripts:'dangerously',beforeParse(w){
+ w.addEventListener('error',e=>errors.push(e.message));
+ w.Phone={post:s=>calls.push(JSON.parse(s))};
+}});
+const w=dom.window,run=s=>w.eval(s);
+assert.deepEqual(errors,[]);
+assert.deepEqual(calls.shift(),['ready']);
+run('init({unlocked:true,laptop:"Device <b>",style:0,name:"phone",type:5,count:3,seconds:9,configured:true},12);nearby=[{name:"Device",pin:"abc"}]');
+for(let i=0;i<48;i++){
+ if(i===19)run('report("inbox",["File"])');
+ else run('show('+i+')');
+ assert(!w.document.body.innerHTML.includes('<h1>undefined'));
+ assert(!w.document.querySelector('#app').innerHTML.includes('undefined'),i+' missing icon or page');
+}
+run('report("clip",["<script>injection",33])');
+assert.equal(w.document.querySelector('#app script'),null);
+run('show(2);change(1,-99)');
+assert.equal(run('seconds'),5);
+run('choose(5);show(3)');
+assert.equal(run('seconds'),9);
+run('const z=$("practice");z.setPointerCapture=()=>{};z.onpointerdown({isPrimary:true,target:z,clientX:170,clientY:100,pointerId:1});for(let i=1;i<=180;i++){let a=i*Math.PI/30;z.onpointermove({clientX:100+70*Math.cos(a),clientY:100+70*Math.sin(a),pointerId:1})}');
+assert.equal(run('current'),4);
+run('show(7);$("pw").value="x";openPage(103)');
+assert.equal(run('current'),8);assert.deepEqual(calls.pop(),['verify','x']);
+assert.deepEqual(errors,[]);
+for(let mode=0;mode<8;mode++){
+ run(`{
+ type=${mode};count=1;show(3);
+ const a=$('practice');
+ a.getBoundingClientRect=()=>({width:300,height:400,top:0,left:0,right:300});
+ a.setPointerCapture=()=>{};
+ const x=type===7?280:22,y=22;
+ const event={target:a,isPrimary:true,pointerId:1,clientX:x,clientY:y};
+ let time=100;performance.now=()=>time;
+ a.onpointerdown(event);
+ if(type===5)for(let i=1;i<=60;i++)a.onpointermove({...event,clientX:x+60*Math.cos(i*Math.PI/30)-60,clientY:y-60*Math.sin(i*Math.PI/30)});
+ time+=type===1?600:130;
+ a.onpointerup({...event,clientX:x-(type===4?80:0),clientY:y+(type===2?-70:type===3?70:0)});
+ }`);
+ assert.equal(run('current'),4,'mode '+mode);
+}
+run('show(6);show(7)');
+assert.equal(run('root.onpointerdown'),null);
+console.log('All eight opening gestures and listener cleanup passed');
+dom.window.close();
+console.log("48 screens, escaped content, timing, three continuous circles and login passed");
