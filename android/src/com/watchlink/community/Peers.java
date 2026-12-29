@@ -67,7 +67,7 @@ final class Peers {
       if (
         "/native/digest".equals(route) || "/native/uploads".equals(route)
       ) conn.setReadTimeout(180000);
-      if ("/native/hello".equals(route)) {
+      if ("/native/clip".equals(route)||"/native/hello".equals(route)) {
         conn.setConnectTimeout(2500);
         conn.setReadTimeout(3500);
       }

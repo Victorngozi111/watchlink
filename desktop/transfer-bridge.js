@@ -211,7 +211,9 @@ function createBridge(root, notify = () => {}, controls = {}) {
       }
       if (peer && url.pathname === "/native/clip" && req.method === "POST") {
         const data = await bodyJson(req, 220000);
-        if (data.action === "send") {
+        if (data.action === "sync" && clips.exchange) {
+          json(res,200,clips.exchange(peer.id,data));
+        } else if (data.action === "send") {
           clips.send(peer.id, "laptop", data.text);
           json(res, 200, { ok: true });
         } else if (data.action === "read")

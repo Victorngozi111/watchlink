@@ -9,168 +9,46 @@
     />
     <title>WatchLink</title>
     <link rel="stylesheet" href="style.css" />
+    <script defer src="art.js"></script>
     <script defer src="view.js"></script>
   </head>
-  <body>
-    <header>
-      <strong
-        ><svg width="34" height="28" viewBox="0 0 38 28" aria-hidden="true">
-          <path
-            d="M3 4L11 24L19 6L27 24L35 4"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          /></svg
-        >WatchLink</strong
-      >
-      <div>
-        <button id="mini">Mini window</button>
-        <button id="help">How to connect</button>
-      </div>
-    </header>
-    <main>
-      <section class="hero">
-        <div>
-          <small id="identity">THIS LAPTOP</small>
-          <h1 id="laptop">WatchLink</h1>
-          <p id="status" role="status">Getting ready</p>
-        </div>
-        <canvas
-          id="qr"
-          width="225"
-          height="225"
-          aria-label="Scan in WatchLink on Android"
-          hidden
-        ></canvas>
-        <div class="code">
-          <small>PAIRING CODE</small><strong id="code"></strong
-          ><span id="expiry"></span>
-        </div>
-      </section>
-      <section class="devices">
-        <label for="phones">Send to</label
-        ><select id="phones"></select
-        ><button id="forget">Disconnect</button>
-      </section>
-      <div class="actions">
-        <button id="files">
-          <svg viewBox="0 0 24 24">
-            <path d="M3 6h7l2 3h9v12H3zM12 18v-6m-3 3 3-3 3 3" /></svg
-          >Send files
-        </button>
-        <button id="text">
-          <svg viewBox="0 0 24 24"><path d="M5 5h14v14H5zM8 10h8m-8 4h5" /></svg
-          >Send text
-        </button>
-        <button id="mirror">
-          <svg viewBox="0 0 24 24">
-            <rect x="6" y="2" width="12" height="20" rx="3" />
-            <path d="M11 18h2" /></svg
-          >Mirror Android
-        </button>
-      </div>
-      <div class="extras">
-        <button id="archive">Send folder</button>
-        <button id="pushclip">Send clipboard</button>
-        <button id="copyclip">Copy from phone</button>
-        <button id="record">Record phone</button>
-      </div>
-      <details id="playback">
-        <summary>Movie mode and display settings</summary>
-        <div class="options">
-          <label><input type="checkbox" id="movie" checked /> Movie mode</label>
-          <label
-            ><input type="checkbox" id="sound" checked /> Phone audio</label
-          >
-          <label><input type="checkbox" id="full" /> Full screen</label>
-          <label><input type="checkbox" id="top" /> Always on top</label>
-          <label><input type="checkbox" id="control" /> Control phone</label>
-          <label><input type="checkbox" id="separate" /> Separate screen</label>
-          <label
-            ><input type="checkbox" id="dark" /> Turn phone display off</label
-          >
-          <label
-            >Connection
-            <select id="connection">
-              <option value="auto">Automatic</option>
-              <option value="usb">USB</option>
-              <option value="wifi">Wireless ADB</option>
-            </select></label
-          >
-          <label
-            >Resolution
-            <select id="size">
-              <option value="">Original</option>
-              <option>720</option>
-              <option>1080</option>
-              <option>1440</option>
-              <option>1920</option>
-            </select></label
-          >
-          <label
-            >Audio timing <output id="timing"></output
-            ><input
-              id="delay"
-              type="range"
-              min="-150"
-              max="150"
-              step="10"
-              value="0"
-          /></label>
-        </div>
-        <p>
-          Use an approved USB or wireless debugging connection. Recording stays
-          silent. Close the mirror and reopen it to apply changes.
-        </p>
-      </details>
-      <p id="notice" role="status"></p>
-      <section id="pending" hidden>
-        <div class="line">
-          <h2 id="pendingTitle">Waiting to send</h2>
-          <button id="retryInterrupted">Retry interrupted files</button>
-        </div>
-        <p id="recoveryHint"></p>
-        <div id="pendingRows"></div>
-      </section>
-      <section class="history">
-        <div class="line">
-          <h2>Recent transfers</h2>
-          <button id="folder">Open received files</button>
-        </div>
-        <div id="rows"></div>
-      </section>
-    </main>
-    <dialog id="guide">
-      <h2>Connect your phone</h2>
-      <p>
-        Use the same Wi-Fi. Open Connect to laptop on Android and scan the QR
-        code. Approve here.
-      </p>
-      <h2>Clipboard</h2>
-      <p>Send on one device and copy on the other within five minutes.</p>
-      <h2>Mirror or record</h2>
-      <p>
-        Connect by USB and approve debugging. Close the video window to stop.
-        Linux needs scrcpy.
-      </p>
-      <form method="dialog"><button>Done</button></form>
-    </dialog>
-    <dialog id="draft">
-      <form method="dialog">
-        <h2>Send text</h2>
-        <textarea
-          required
-          maxlength="30000"
-          aria-label="Message"
-          placeholder="Type or paste a note"
-        ></textarea>
-        <div class="line">
-          <button value="cancel" formnovalidate>Cancel</button
-          ><button value="send">Send</button>
-        </div>
-      </form>
-    </dialog>
-  </body>
-</html>
+  <body><aside id="nav"></aside><main id="root"></main><dialog id="modal"></dialog><div role="status" id="notice" class="toast hide"></div><div id="dropTarget" hidden></div></body></html><!--ISC License
+
+Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2026 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2026.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+-
+
+The MIT License (MIT) (for portions derived from Feather)
+
+Copyright (c) 2013-2026 Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->

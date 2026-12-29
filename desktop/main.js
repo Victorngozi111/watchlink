@@ -14,8 +14,8 @@ app
   .whenReady()
   .then(async () => {
     const win = new BrowserWindow({
-      width: 1000,
-      height: 790,
+      width: 1300,
+      height: 880,
       minWidth: 720,
       minHeight: 610,
       backgroundColor: "#091420",
@@ -43,8 +43,12 @@ app
       return result.response === 0;
     });
     const { bridge, discovery } = link;
+    const {sharing,drop}=require('./sharing');
+    const prefs=sharing(app.getPath('userData'),clipboard,()=>link.selected()?.id,tools.screen);
+    bridge.clips.exchange=prefs.exchange;
     ipcMain.handle("status", () => ({
       ...bridge.status(),
+      sharing:prefs.current(link.selected()?.id), screen:tools.screen(),
       qr: tools.qr(link.pin, discovery.pairingCode().code),
       hasClip: !!bridge.clips.read(link.selected()?.id, "laptop"),
       displayId: link.displayId,
@@ -85,31 +89,22 @@ app
       if (action === "mirror" || action === "record")
         return tools.mirror(win, dialog, action === "record", value);
       if (action === "select") {
-        link.select(value);
+        prefs.reset();link.select(value);
         return "Phone selected";
       }
       const peer = link.selected();
       if (!peer) throw Error("Connect a phone first");
       link.select(peer.id);
-      if (action === "drop") {
-        if (
-          value.phone !== peer.id ||
-          !Array.isArray(value.files) ||
-          !value.files.length
-        )
-          throw Error("Select a phone and drop files again");
-        const ok = await dialog.showMessageBox(win, {
-          message:
-            "Send " + value.files.length + " files to " + peer.name + "?",
-          buttons: ["Cancel", "Send"],
-          defaultId: 0,
-          cancelId: 0,
-        });
-        if (ok.response !== 1) return "";
-        link.select(peer.id);
-        bridge.enqueue(value.files);
-        return "Queued for " + peer.name;
+      if (action === "sharing") {
+        prefs.set(value.phone,value.key,!!value.enabled);
+        return "Updated for "+peer.name;
       }
+      if (action === "drop") return drop(link,prefs,value,async (target,count)=>{
+        const result=await dialog.showMessageBox(win,{
+          message:"Send "+count+(count===1?" file":" files")+" to "+target.name+"?",
+          buttons:["Cancel","Send"],defaultId:0,cancelId:0});
+        return result.response===1;
+      });
       if (action === "retryInterrupted") {
         if (value !== peer.id)
           throw Error("The selected phone changed. Check it and try again.");
@@ -150,6 +145,7 @@ app
           defaultId: 1,
         });
         if (answer.response === 0) {
+          prefs.set(peer.id,"sync",null);
           bridge.clips.forget(peer.id);
           bridge.profiles.forget(peer.id);
           return "Phone disconnected";

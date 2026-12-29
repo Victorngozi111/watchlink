@@ -6,11 +6,11 @@ const val=id=>$(id)?.value||'';
 const input=(id,label,value='',kind='text')=>'<input autocomplete="off" autocapitalize="off" spellcheck="false" id="'+id+'" type="'+kind+'" placeholder="'+label+'" aria-label="'+label+'" value="'+safe(value)+'">';
 const pass=(id,label)=>input(id,label,'','password');
 const step=(label,key,v)=>'<div class="step"><b>'+label+'</b><button onclick="change('+key+',-1)">−</button><strong>'+v+'</strong><button onclick="change('+key+',1)">+</button></div>';
-let state={}, laptop='', device='', timer, rules=[], rule=-1, phrase='', action='play', apps=[], startPage=0;
+let shortcut='',live=false,screenState='unknown',state={}, laptop='', device='', timer, rules=[], rule=-1, phrase='', action='play', apps=[], startPage=0;
 let clipboard='', draft='', file='', nearby=[], chosen=0, scanCode='', jobs=[], active=false;
 const actions={play:'Play music',pause:'Pause music',next:'Next track',previous:'Previous track',volume_up:'Turn up volume',volume_down:'Turn down volume',send:'Send files',receive:'Receive files',history:'Transfer history',lock:'Lock WatchLink',app:'Open an app'};
 function init(s,n){
-  state=s; laptop=safe(s.laptop||'My laptop'); device=s.name;
+  state=s; shortcut=s.shortcut||"";live=false;screenState="unknown"; laptop=safe(s.laptop||'My laptop'); device=s.name;
   style=s.style; type=s.type; count=s.count; seconds=Math.max(5,s.seconds);
   rules=s.rules||[];startPage=n;light=s.light;
   if(!s.unlocked){clipboard=draft=file=phrase=scanCode='';jobs=[];nearby=[];apps=[];active=false}
@@ -30,37 +30,37 @@ function show(n,html){
   root.innerHTML=html??layout(n);root.scrollTop=0;
   if(n===6||n===3)bindGesture(n===6?root:$('practice'));
   if(n===12)ask('status');
+  if(state.unlocked)ask('watchScreen',[14,23,37,21].includes(n));
   if(n===26)$('search').oninput=()=>listApps();
   if(n===7||n===44)$('pw').onkeydown=e=>{if(e.key==='Enter')openPage(103)};
 }
 function layout(n){
  switch(n){
- case 0:return phoneTop(state.unlocked?27:-1)+h('Make it yours')+p('Choose a look for your start screen.')+mid(hero(styles[style])+'<h2>'+names[style]+'</h2>')+'<div class="pair">'+styles.map((k,i)=>'<button aria-label="'+names[i]+'" class="mini" style="opacity:'+(i===style?1:.5)+'" onclick="device=val(\'device\');style='+i+';show(0)">'+I(k)+'</button>').join('')+'</div>'+input('device','Device name',device)+btn(state.unlocked?'Save':'Continue',100);
+ case 0:return phoneTop(state.unlocked?27:-1)+h('Make it yours')+p('Choose a look for your start screen.')+mid(hero(styles[style])+'<h2>'+names[style]+'</h2>')+'<div class="pair">'+styles.map((k,i)=>'<button aria-label="'+names[i]+'" class="mini" style="opacity:'+(i===style?1:.5)+'" onclick="device=val(\'device\');shortcut=\'\';style='+i+';show(0)">'+I(k)+'</button>').join('')+'</div>'+input('device','Device name',device)+(state.unlocked?p('Home screen shortcut')+input('shortcut','Shortcut name',shortcut||names[style])+btn('Save and add shortcut',138)+sub('Save without shortcut',100):btn('Continue',100));
  case 1:return page('Set a password',hero('KeyRound')+pass('pw','Password')+pass('confirm','Confirm password')+p('Any character works. Longer passwords are harder to guess.')+end+btn('Continue',101),0);
  case 2:return page('Choose a gesture','<div class="tiles tight">'+types.map((t,i)=>'<button class="tile '+(i===type?'chosen':'')+'" onclick="choose('+i+')">'+I(symbols[i])+t+'</button>').join('')+'</div>'+step('Repeats',0,count)+step('Time limit',1,seconds+' s')+p('Take up to '+seconds+' seconds for all '+count+' repeats.')+end+btn('Practise',3),state.configured?27:12);
  case 3:return page('Try it now',p(type===5?'Draw circles in either direction. You can keep your finger down.':types[type]+' '+count+' times in the area below.')+'<div id="practice" class="pad center grow"><div class="circle">'+I(symbols[type])+'</div><h2 id="progress">0 of '+count+'</h2>'+p('Start when you’re ready')+'</div>'+sub('Change gesture',2),2);
  case 4:return page('That worked',mid(hero('Check')+'<h2>'+types[type]+' × '+count+'</h2>'+p('Up to '+seconds+' seconds'))+btn('Save and lock',102)+sub('Change gesture',2),3);
  case 5:return mid(hero('Flashlight')+h('Use the flashlight?')+p('Android needs camera access to turn on the flash. The torch doesn’t take photos or record video.'))+btn('Continue',104)+sub('Not now',6);
  case 6:return mid(h(names[state.style])+'<button class="power '+(light?'lit':'')+'" aria-label="Toggle flashlight" onclick="powerClick(event)">'+I('Power')+'</button><h2 id="light">'+(light?'Torch on':'Torch off')+'</h2>'+(state.connected?p('Laptop connected'):''));
- case 7:case 44:return phoneTop(6)+mid(hero('LockKeyhole')+h(n===7?'Welcome back':'Try again')+p(n===7?'Enter your password':'That password didn’t match.')+pass('pw','Password'))+btn('Unlock',103)+sub('Back to torch',6);
+ case 7:case 44:return phoneTop(6)+mid(hero('LockKeyhole')+h(n===7?'Welcome back':'Try again')+p(n===7?'Enter your password':'That password didn’t match.')+pass('pw','Password'))+btn('Unlock',103)+(state.biometric?sub('Use fingerprint or face',139):'')+sub('Back to torch',6);
  case 8:return wait('Unlocking','Checking your password on this phone');
  case 9:return page('Connect a laptop',mid(art+p('Open WatchLink on your laptop and join the same Wi-Fi or hotspot.'))+btn('Scan QR code',10,'ScanLine')+sub('Find nearby laptops',105)+sub('Skip for now',12),12);
  case 10:return page('Scan the code',mid(hero('QrCode')+p('Use the camera to scan the code on your laptop.'))+btn('Open camera',106)+sub('Enter code instead',105),9);
  case 11:return wait('Waiting for approval','Approve this phone on '+safe(nearby[chosen]?.name||'your laptop')+'.');
- case 12:return phoneTop(6,true)+h(laptop)+'<button id="status" style="text-align:left;font-weight:bold" class="blue" onclick="openPage(30)">'+(state.connected?'Connected':state.laptop?'Check connection':'Connect a laptop')+'</button>'+art+btn('Movie mode',13,'Play')+'<div class="tiles">'+tile('Send','Send files',15)+tile('Clipboard','Clipboard',21)+tile('Monitor','Mirror screen',14)+tile('Video','Record screen',23)+'</div>'+tabs(12);
- case 13:return page('Movie mode',art+cell('Laptop',laptop,30,state.connected?'Connected':'Check connection')+p('On your laptop, open Mirror and choose Movie mode. Start with automatic timing. Adjust it if the sound drifts.')+end+btn('Screen mirror',14,'Monitor'));
- case 14:return page('Screen mirror',mid(art+p('Use a cable or approved wireless debugging. Start and stop mirroring from WatchLink on your laptop.'))+btn('Back home',12));
+ case 12:return phoneTop(6,true)+h(laptop)+'<button id="status" style="text-align:left;font-weight:bold" class="blue" onclick="openPage(30)">'+(state.connected?'Connected':state.laptop?'Check connection':'Connect a laptop')+'</button>'+art+(state.autoClip?p('<span id="syncStatus">Clipboard '+(live?'active':'waiting')+'</span>'):'')+'<div class="tiles">'+tile('Send','Send files',15)+tile('Clipboard','Clipboard',21)+tile('Monitor','Mirror screen',14)+tile('Video','Record screen',23)+'</div>'+tabs(12);
+ case 13:case 14:return page('Mirror screen',mid(art+'<h2 id="screenState">'+screenLabel()+'</h2>'+p('Connect by USB or approved wireless debugging. Choose Mirror screen on your laptop.'))+btn('Back home',12));
  case 15:return phoneTop(12,true)+h('Files')+cell('Files','Send files',107,'Photos, videos and documents')+cell('Folder','Send a folder',108,'Pack as ZIP')+cell('Inbox','Receive files',109)+cell('History','Transfer history',110)+cell('Image','Photo backup',22)+tabs(15);
  case 16:return page('Send to '+laptop+'?',mid(hero('FileImage')+'<h2>'+safe(file)+'</h2>')+btn('Send file',111,'Send')+sub('Cancel',15),15);
  case 17:case 18:return page(n===17?'Sending':'Transfer paused',mid(hero(n===17?'Upload':'Pause')+'<h2 id="stage">Connecting</h2><div style="width:100%"><div class="progress"><i id="fill" style="width:0%"></i></div><p id="amount"></p></div>')+btn(n===17?'Pause':'Resume',112,n===17?'Pause':'Play')+sub('Cancel transfer',113)+sub('View history',110),15);
  case 20:return page('Transfer history',(active?cell('Upload','Active transfer',114):'')+(jobs.length?jobs.map((j,i)=>cell(j.complete?'Check':'RefreshCw',safe(j.name),1000+i,safe(j.state))).join(''):p('No transfers yet'))+end+sub('Refresh',110),15);
- case 21:return page('Clipboard',cell('Copy','Send clipboard',115,'Review before sending')+cell('Download','Copy from laptop',116)+cell('Text','Type a message',35)+end+p('Clipboard access starts when you tap.'));
+ case 21:return page('Clipboard',p('Share copied text with '+laptop)+ '<div class="tiles">'+tile('RotateCw','Automatic',140,state.autoClip?'chosen':'')+tile('Check','Ask first',141,state.autoClip?'':'chosen')+'</div><p id="syncStatus">'+syncLabel()+'</p>'+cell('Copy','Send clipboard',115,'Review before sending')+cell('Download','Copy from laptop',116)+cell('Text','Type a message',35));
  case 22:return page('Photo backup',mid(hero('Image')+p(state.backup?'New photos go to '+laptop+'.':'Send new photos from a folder you choose to '+laptop+'.'))+cell('Folder',state.backup?'Stop backup':'Choose folder',state.backup?117:118)+sub('Cancel',15),15);
- case 23:return page('Record screen',mid(hero('Video')+h('Ready to record?')+p('Choose Record in WatchLink on your laptop. Anything on your screen may appear in the silent video.'))+btn('Recording controls',37,'Video')+sub('Cancel',12));
+ case 23:return page('Record screen',mid(hero('Video')+'<h2 id="screenState">'+screenLabel()+'</h2>'+p('Choose Record on your laptop. Close the recording window there to save the silent video.'))+btn('Back home',12));
  case 24:return phoneTop(12,true)+h('Commands')+btn('Speak a command',38,'Mic')+input('words','Type a command')+sub('Run command',119)+cell('Plus','Add command',120)+cell('AppWindow','Open an app',121)+tabs(24)+rules.map((r,i)=>cell('Music',safe(r.phrase),2000+i,safe(actions[r.action]||r.action.slice(4)))).join('');
  case 25:return page(rule<0?'New command':'Edit command',p('When I say')+input('phrase','Your phrase',phrase)+p('Do this')+cell('Music',safe(actions[action]||action.slice(4)),40)+end+btn('Save command',122)+(rule>=0?sub('Delete command',123):'')+sub('Cancel',24),24);
  case 26:return page('Choose an app',input('search','Search apps')+'<div id="apps" class="body" style="height:auto">'+appList('')+'</div>',25);
- case 27:return phoneTop(12)+h('Settings')+cell('Laptop','My devices',30)+cell('Fingerprint','Opening gesture',2)+cell('Palette','Start screen',0)+cell('KeyRound','Change password',28)+cell('Bell','Background transfers',41)+cell('Info','Help and privacy',29)+sub('Lock now',6)+tabs(27);
+ case 27:return phoneTop(12)+h('Settings')+cell('Laptop','My devices',30)+cell('Fingerprint','Opening gesture',2)+cell('Palette','Start screen',0)+cell('Fingerprint','Biometric unlock',142,state.biometric?'On':'Off')+cell('KeyRound','Change password',28)+cell('Bell','Background transfers',41)+cell('Info','Help and privacy',29)+sub('Lock now',6)+tabs(27);
  case 28:return page('Change password',pass('old','Current password')+pass('pw','New password')+pass('confirm','Confirm new password')+p('Use a longer password for better protection.')+end+btn('Save password',124),27);
  case 29:return page('Help and privacy',p('WatchLink connects your phone and laptop on the same local network.')+cell('Camera','Camera and flash',10)+cell('Mic','Microphone',38)+cell('Folder','Files and photos',22)+cell('Bell','Notifications',41)+end+p('Forgot the gesture? Hold the WatchLink icon and choose Unlock.'),27);
  case 30:return page('My devices',(state.laptop?cell('Laptop',laptop,12,state.connected?'Connected':'Paired')+cell('RefreshCw','Reconnect',125):'')+cell('ScanLine','Pair another laptop',9)+cell('Laptop','Nearby and saved',105)+(state.laptop?sub('Forget this laptop',42):''),27);
@@ -69,7 +69,7 @@ function layout(n){
  case 33:case 34:return page(n===33?'Send to '+laptop+'?':'From '+laptop,'<div class="paper" style="white-space:pre-wrap">'+safe(clipboard)+'</div>'+end+btn(n===33?'Send text':'Copy text',n===33?128:129)+sub('Cancel',21),21);
  case 35:return page('Send text','<textarea id="message" placeholder="Write something for your laptop"></textarea>'+end+btn('Send',130),21);
  case 36:return page('Back up '+safe(file)+'?',p('New photos will go to '+laptop+' even when the app is closed. Background transfers will turn on.')+end+btn('Start backup',131)+sub('Cancel',15),22);
- case 37:return page('Recording',mid(hero('Video')+p('Check the recording indicator on your laptop. Use Stop there to finish and save the video.'))+btn('Back home',12),23);
+ case 37:return layout(23);
  case 38:return page('Use the microphone?',mid(hero('Mic')+p('Listen for one command on this phone. You can also type it.'))+btn('Continue',132)+sub('Type instead',24),24);
  case 39:return mid(hero('Check')+h('Done'))+btn('Back home',12);
  case 40:return page('Choose an action',Object.values(actions).map((a,i)=>cell('Music',a,3000+i)).join(''),25);
@@ -85,6 +85,8 @@ function appList(q){return apps.map((a,i)=>a.name.toLowerCase().includes(q.toLow
 function listApps(){$('apps').innerHTML=appList(val('search'))}
 function busy(label){show(-2,wait(label,''))}
 function fail(msg,n){show(-3,mid(hero('Info')+p(safe(msg)))+btn('Go back',n))}
+function syncLabel(){return state.autoClip?(live?'Sync active while WatchLink is in focus':'Waiting for Automatic on both devices. Keep WatchLink in focus.'):'Review each item before sharing.'}
+function screenLabel(){return ({mirror:'Mirror window open',record:'Recording window open',idle:'No active session'})[screenState]||'Laptop status unavailable'}
 function openPage(n){
  if(current===46)ask('stopVoice');
  if(n>=4000){action='app:'+apps[n-4000].pkg;return show(25)}
@@ -99,7 +101,7 @@ function openPage(n){
  case 0:if(current===27){style=state.style;device=state.name}break;
  case 12:if(current===2&&!state.configured)return ask('lock');break;
  case 40:phrase=val('phrase');break;
- case 100:device=val('device').trim().slice(0,50)||'My phone';return state.unlocked?ask('style',style,device):show(1);
+ case 138:case 100:device=val('device').trim().slice(0,50)||'My phone';return state.unlocked?ask('style',style,device,n===138,val('shortcut').trim().slice(0,36)):show(1);
  case 101:case 124:{
   const pw=val('pw'),old=val('old');
   if(!pw||pw!==val('confirm'))return ask('hint','Enter the same password twice');
@@ -138,11 +140,17 @@ function openPage(n){
  case 135:seconds=Math.min(60,seconds+5);return show(3);
  case 136:return show(24);
  case 137:return ask('receive');
+ case 139:return ask('bioUnlock');
+ case 140:return show(140,page('Automatic clipboard',mid(hero('Clipboard')+p('Share newly copied text both ways while WatchLink is open and in focus. Copied passwords and private messages could be included. Enable Automatic on the laptop too.'))+btn('Enable sync',143)+sub('Cancel',21),21));
+ case 141:return ask('syncSetting',false);
+ case 142:return ask('toggleBio');
+ case 143:return ask('syncSetting',true);
  }
  show(n)
 }
 function report(op,v){
  switch(op){
+ case 'live':live=v[0];screenState=v[1];if($('syncStatus'))$('syncStatus').textContent=current===12?(live?'Clipboard active':'Clipboard waiting'):syncLabel();if($('screenState'))$('screenState').textContent=screenLabel();break;
  case 'init':return init(v[0],v[1]);
  case 'status':state.connected=v;if($('status'))$('status').textContent=v?'Connected':state.laptop?'Paired':'Connect a laptop';break;
  case 'light':light=v;if($('light')){$('light').textContent=v?'Torch on':'Torch off';root.querySelector('.power').classList.toggle('lit',v)}break;

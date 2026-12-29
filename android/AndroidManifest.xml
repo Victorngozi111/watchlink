@@ -1,5 +1,6 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.watchlink.community" android:versionCode="20" android:versionName="1.4">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.watchlink.community" android:versionCode="21" android:versionName="1.5">
   <uses-permission android:name="android.permission.CAMERA"/>
+  <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
   <uses-feature android:name="android.hardware.camera" android:required="false"/>
   <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="36"/>
   <queries><intent><action android:name="android.speech.RecognitionService"/></intent><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>

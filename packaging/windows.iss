@@ -1,7 +1,7 @@
 [Setup]
 AppId=WatchLinkCommunity
 AppName=WatchLink
-AppVersion=1.2.0
+AppVersion=1.5.0
 AppPublisher=VVentures
 AppPublisherURL=https://github.com/Victorngozi111/watchlink
 DefaultDirName={localappdata}\Programs\WatchLink

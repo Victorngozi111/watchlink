@@ -25,6 +25,7 @@ public class MainActivity extends PanelActivity {
   Scanner scanner;
   SpeechRecognizer speech;
   LockScreen torch;
+  PhoneOptions options;
   List<JSONObject> nearby = new ArrayList<>();
   JSONArray jobs, apps;
   ArrayList<Uri> files;
@@ -34,7 +35,7 @@ public class MainActivity extends PanelActivity {
   final Runnable poll=new Runnable(){
     public void run(){
       if(!visible||isDestroyed())return;
-      if(unlocked)emit("status",LinkService.connected);
+      if(unlocked){emit("status",LinkService.connected);options.poll(false);}
       view.postDelayed(this,2500);
     }
   };
@@ -42,7 +43,7 @@ public class MainActivity extends PanelActivity {
   protected void onCreate(Bundle b) {
     super.onCreate(b);
     prefs=State.prefs(this);
-    torch=new LockScreen(this);
+    torch=new LockScreen(this);options=new PhoneOptions(this);
     shortcut=getIntent().getBooleanExtra("open_tools",false);
     view=new WebView(this);
     view.setBackgroundColor(Ui.BG);
@@ -87,7 +88,7 @@ public class MainActivity extends PanelActivity {
     if(i.getBooleanExtra("open_tools",false)&&!unlocked){shortcut=true;lock();}
   }
   protected void onResume(){
-    super.onResume();visible=true;torch.resume();view.postDelayed(poll,2500);
+    super.onResume();visible=true;torch.resume();view.postDelayed(poll,1500);
     if(ready&&unlocked)emit("status",LinkService.connected);
     if(ready&&!unlocked&&shortcut)lock();
   }
@@ -98,11 +99,11 @@ public class MainActivity extends PanelActivity {
     super.onPause();
   }
   protected void onStop(){
-    super.onStop();torch.stop();
+    super.onStop();torch.stop();options.stop();
     if(!picking)lock();
   }
   protected void onDestroy(){
-    session++;ready=false;torch.stop();view.removeJavascriptInterface("Phone");view.destroy();super.onDestroy();
+    options.stop();session++;ready=false;torch.stop();view.removeJavascriptInterface("Phone");view.destroy();super.onDestroy();
   }
   public void onBackPressed(){if(ready)view.evaluateJavascript("back()",null);else finish();}
   void emit(String op,Object data){
@@ -117,12 +118,12 @@ public class MainActivity extends PanelActivity {
   void init(int page){
     try{
       JSONObject s=new JSONObject().put("unlocked",unlocked).put("configured",prefs.contains("openingType"))
-        .put("light",torch.on).put("connected",LinkService.connected)
+        .put("biometric",prefs.getBoolean("biometric",false)).put("light",torch.on).put("connected",LinkService.connected)
         .put("style",prefs.getInt("face",0)).put("type",prefs.getInt("openingType",5))
         .put("count",prefs.getInt("openingCount",3)).put("seconds",Math.max(5,prefs.getInt("openingTime",9)))
         .put("name",unlocked?prefs.getString("displayName",Build.MODEL):Build.MODEL);
       if(unlocked){
-        s.put("rules",Actions.rules(this)).put("auto",prefs.getBoolean("autoReceive",false)).put("backup",prefs.contains("photoTree"));
+        s.put("autoClip",options.enabled()).put("shortcut",prefs.getString("shortcutLabel","")).put("rules",Actions.rules(this)).put("auto",prefs.getBoolean("autoReceive",false)).put("backup",prefs.contains("photoTree"));
         if(paired())s.put("laptop",new JSONObject(prefs.getString("pairing","")).optString("name","Laptop"));
       }
       emit("init",args(s,page));
@@ -130,7 +131,7 @@ public class MainActivity extends PanelActivity {
   }
   boolean paired(){return !prefs.getString("pairing","").isEmpty();}
   void lock(){
-    session++;unlocked=false;clip=null;tree=null;files=null;jobs=null;apps=null;nearby=new ArrayList<>();
+    options.stop();session++;unlocked=false;clip=null;tree=null;files=null;jobs=null;apps=null;nearby=new ArrayList<>();
     if(!ready)return;
     init(!prefs.contains("toolsPassword")?0:shortcut||!prefs.contains("openingType")?7:6);
     shortcut=false;
@@ -186,13 +187,21 @@ public class MainActivity extends PanelActivity {
           else requestPermissions(new String[]{android.Manifest.permission.CAMERA},81);
         }else torch.toggle();
         return;
+      case "bioUnlock":options.biometric(false);return;
       case "create":case "verify":password(op,a);return;
     }
     if(!unlocked){lock();return;}
     switch(op){
       case "change":password(op,a);break;
+      case "toggleBio":
+        if(prefs.getBoolean("biometric",false)){prefs.edit().putBoolean("biometric",false).apply();init(27);}
+        else options.biometric(true);
+        break;
+      case "syncSetting":options.setSync(a.getBoolean(1));break;
+      case "watchScreen":options.checkScreen=a.getBoolean(1);if(options.checkScreen)options.poll(true);break;
+      case "pin":options.pin(a.getInt(1),a.getString(2));break;
       case "status":emit("status",LinkService.connected);break;
-      case "style":prefs.edit().putInt("face",a.getInt(1)).putString("displayName",a.getString(2)).apply();init(27);break;
+      case "style":prefs.edit().putInt("face",a.getInt(1)).putString("displayName",a.getString(2)).apply();if(a.optBoolean(3))options.pin(a.getInt(1),a.optString(4));init(27);break;
       case "gesture":
         int k=a.getInt(1),n=a.getInt(2),s=a.getInt(3);
         if(k<0||k>7||n<1||n>10||s<5||s>60)throw new IllegalArgumentException();
@@ -287,7 +296,7 @@ public class MainActivity extends PanelActivity {
     },45);
   }
   void pair(int index,String digits)throws Exception{
-    JSONObject peer=new JSONObject(nearby.get(index).toString());
+    options.stop();JSONObject peer=new JSONObject(nearby.get(index).toString());
     if(!peer.has("token")&&!digits.matches("[0-9]{6}")){emit("page",9);return;}
     if(peer.has("token"))hint("Connecting");
     work(()->{
@@ -304,7 +313,7 @@ public class MainActivity extends PanelActivity {
     String id=new JSONObject(prefs.getString("pairing","")).getString("id");
     JSONArray saved=Peers.saved(this),next=new JSONArray();
     for(int i=0;i<saved.length();i++)if(!id.equals(saved.getJSONObject(i).optString("id")))next.put(saved.get(i));
-    background(false);LinkService.connected=false;
+    options.stop();prefs.edit().remove(options.syncKey()).apply();background(false);LinkService.connected=false;
     prefs.edit().remove("pairing").putString("laptops",next.toString()).apply();init(9);
   }
   void background(boolean enable){

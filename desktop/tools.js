@@ -153,7 +153,7 @@ async function mirror(win, dialog, record, options = {}) {
   if (session) return "Close the existing mirror window first";
   return new Promise((resolve) => {
     const proc = spawn(exe, args, { windowsHide: true, stdio: "ignore" });
-    session = proc;
+    session = proc; proc.recording = record;
     proc.once("error", () => {
       if (session === proc) session = null;
       resolve("Install scrcpy and reconnect your phone by USB");
@@ -172,4 +172,4 @@ async function mirror(win, dialog, record, options = {}) {
     });
   });
 }
-module.exports = { qr, folder, mirror, playback };
+module.exports = { screen:()=>session?(session.recording?"record":"mirror"):"idle", qr, folder, mirror, playback };
