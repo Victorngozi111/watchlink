@@ -31,6 +31,7 @@ public class MainActivity extends PanelActivity {
   ArrayList<Uri> files;
   Uri tree;
   String clip;
+  Uri clipImage;
   Transfers.Control task;
   final Runnable poll=new Runnable(){
     public void run(){
@@ -131,7 +132,7 @@ public class MainActivity extends PanelActivity {
   }
   boolean paired(){return !prefs.getString("pairing","").isEmpty();}
   void lock(){
-    options.stop();session++;unlocked=false;clip=null;tree=null;files=null;jobs=null;apps=null;nearby=new ArrayList<>();
+    options.stop();session++;unlocked=false;clipImage=null;clip=null;tree=null;files=null;jobs=null;apps=null;nearby=new ArrayList<>();
     if(!ready)return;
     init(!prefs.contains("toolsPassword")?0:shortcut||!prefs.contains("openingType")?7:6);
     shortcut=false;
@@ -176,8 +177,14 @@ public class MainActivity extends PanelActivity {
     String op=a.getString(0);
     if(op.equals("bioUnlock")&&!visible){shortcut=true;return;}
     if(op.equals("ready")){ready=true;lock();return;}
-    if(!visible)return;
+    if(!visible&&!op.equals("capturePage"))return;
     switch(op){
+      case "capturePage":{
+        int n=a.getInt(1);
+        if(n==6||unlocked&&(n==12||n==14||n==23||n==27))getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        return;
+      }
       case "pulse":view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);return;
       case "lock":lock();return;
       case "exit":finish();return;
@@ -249,13 +256,31 @@ public class MainActivity extends PanelActivity {
         emit("begin",task.paused);progress();break;
       case "clipboard":
         ClipData c=getSystemService(ClipboardManager.class).getPrimaryClip();
+        clipImage=ImageClipboard.source(c);clip=null;
+        if(clipImage!=null){emit("clip",args("Image from your phone",33,true));break;}
         CharSequence t=c==null||c.getItemCount()==0?null:c.getItemAt(0).getText();
-        if(t==null||t.length()==0){hint("Copy some text first");break;}
+        if(t==null||t.length()==0){hint("Copy text or an image first");break;}
         clip=t.toString();if(clip.getBytes("UTF-8").length>32768){clip=null;hint("Choose up to 32 KB of text");break;}
         emit("clip",args(clip,33));break;
-      case "read":work(()->Sharing.clip(this,"read",""),v->{clip=(String)v;if(clip.isEmpty())fail("Send text from your laptop first",21);else emit("clip",args(clip,34));},21);break;
-      case "push":String value=clip;clip=null;transfer(()->{Sharing.clip(this,"send",value);return "Choose Copy from phone on your laptop";});break;
-      case "copy":if(clip!=null)getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("WatchLink",clip));clip=null;emit("page",39);break;
+      case "read":work(()->{
+        JSONObject j=Peers.post(this,null,"/native/clip",new JSONObject().put("action","read"));
+        if(j.has("image"))return ImageClipboard.store(this,j.getString("image"));
+        return j.optString("text","");
+      },v->{
+        clipImage=v instanceof Uri?(Uri)v:null;clip=v instanceof String?(String)v:null;
+        if(clipImage!=null)emit("clip",args("Image from your laptop",34,true));
+        else if(clip.isEmpty())fail("Send text or an image from your laptop first",21);
+        else emit("clip",args(clip,34));
+      },21);break;
+      case "push":String value=clip;Uri picture=clipImage;clipImage=null;clip=null;
+        transfer(()->{
+          if(picture!=null)Peers.post(this,null,"/native/clip",new JSONObject().put("action","send").put("image",ImageClipboard.encode(this,picture)));
+          else Sharing.clip(this,"send",value);
+          return "Choose Copy from phone on your laptop";
+        });break;
+      case "copy":
+        if(clipImage!=null||clip!=null)getSystemService(ClipboardManager.class).setPrimaryClip(clipImage!=null?ClipData.newUri(getContentResolver(),"WatchLink image",clipImage):ClipData.newPlainText("WatchLink",clip));
+        clipImage=null;clip=null;emit("page",39);break;
       case "sendText":String note=a.getString(1);transfer(()->Transfers.send(this,new ArrayList<>(),note));break;
       case "execute":execute(a.getString(1));break;
       case "apps":listApps();break;

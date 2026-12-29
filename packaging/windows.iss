@@ -1,7 +1,7 @@
 [Setup]
 AppId=WatchLinkCommunity
 AppName=WatchLink
-AppVersion=1.7.0
+AppVersion=1.8.0
 SetupIconFile=..\desktop\watchlink.ico
 AppPublisher=VVentures
 AppPublisherURL=https://github.com/Victorngozi111/watchlink

@@ -72,6 +72,12 @@ test("Pairing requires approval. Revoking the phone stops future requests", asyn
   const inbox = await request("/native/inbox", null, token);
   assert.equal(inbox.code, 200);
   assert.equal(inbox.body.length, 1);
+  const image="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  const phone=link.selected().id;
+  assert.equal((await request("/native/clip",{action:"send",image},token)).code,200);
+  assert.deepEqual(link.bridge.clips.read(phone,"laptop"),{image});
+  link.bridge.clips.send(phone,"phone",{image});
+  assert.deepEqual((await request("/native/clip",{action:"read"},token)).body,{image});
   const requests=[];
   link.bridge.clips.request=async (peer,mode,valid)=>{
     assert(valid());

@@ -7,7 +7,7 @@ const input=(id,label,value='',kind='text')=>'<input autocomplete="off" autocapi
 const pass=(id,label)=>input(id,label,'','password');
 const step=(label,key,v)=>'<div class="step"><b>'+label+'</b><button onclick="change('+key+',-1)">−</button><strong>'+v+'</strong><button onclick="change('+key+',1)">+</button></div>';
 let shortcut='',live=false,screenState='unknown',state={}, laptop='', device='', timer, rules=[], rule=-1, phrase='', action='play', apps=[], startPage=0;
-let clipboard='', draft='', file='', nearby=[], chosen=0, scanCode='', jobs=[], active=false;
+let isImage=false,clipboard='', draft='', file='', nearby=[], chosen=0, scanCode='', jobs=[], active=false;
 const actions={play:'Play music',pause:'Pause music',next:'Next track',previous:'Previous track',volume_up:'Turn up volume',volume_down:'Turn down volume',send:'Send files',receive:'Receive files',history:'Transfer history',lock:'Lock WatchLink',app:'Open an app'};
 function init(s,n){
   state=s; shortcut=s.shortcut||"";live=false;screenState="unknown"; laptop=safe(s.laptop||'My laptop'); device=s.name;
@@ -26,6 +26,7 @@ function show(n,html){
   clearTimeout(timer);clearTimeout(delay);current=n;
   root.onpointerdown=root.onpointermove=root.onpointerup=root.onpointercancel=null;
   if(n!==33 && n!==34)clipboard="";
+  ask("capturePage",n);
   root.className=n===6?'body pad':'body';
   root.innerHTML=html??layout(n);root.scrollTop=0;
   if(n===6)startClock();
@@ -50,7 +51,7 @@ function lockFace(){
  '<div id="clock"></div>'+p(new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})),
  hero('CloudSun')+p('See the forecast in your browser.')+btn('Open weather search',147,'CloudSun')
  ];
- return '<div class="lockBrand">'+I('Link2')+'WatchLink</div><div class="faceBody">'+h(names[kind])+faces[kind]+'</div><div class="faceFooter">'+(state.voice&&state.voice!=='Off'?sub('Stop listening',136):'')+(kind===1?'':'<button class="sub" aria-label="Unlock" onclick="openPage(7)">'+I('LockKeyhole')+'</button>')+'</div>';
+ return '<div class="faceBody">'+h(names[kind])+faces[kind]+'</div><div class="faceFooter">'+(state.voice&&state.voice!=='Off'?sub('Stop listening',136):'')+(kind===1?'':'<button class="sub" aria-label="Unlock WatchLink" onclick="openPage(7)">'+I('Link2')+' WatchLink</button>')+'</div>';
 }
 function togglePanel(b){
  const dim=b.textContent==='Tap to dim';
@@ -91,7 +92,7 @@ function layout(n){
  case 16:return page('Send to '+laptop+'?',mid(hero('FileImage')+'<h2>'+safe(file)+'</h2>')+btn('Send file',111,'Send')+sub('Cancel',15),15);
  case 17:case 18:return page(n===17?'Sending':'Transfer paused',mid(hero(n===17?'Upload':'Pause')+'<h2 id="stage">Connecting</h2><div style="width:100%"><div class="progress"><i id="fill" style="width:0%"></i></div><p id="amount"></p></div>')+btn(n===17?'Pause':'Resume',112,n===17?'Pause':'Play')+sub('Cancel transfer',113)+sub('View history',110),15);
  case 20:return page('Transfer history',(active?cell('Upload','Active transfer',114):'')+(jobs.length?jobs.map((j,i)=>cell(j.complete?'Check':'RefreshCw',safe(j.name),1000+i,safe(j.state))).join(''):p('No transfers yet'))+end+sub('Refresh',110),15);
- case 21:return page('Clipboard',p('Share copied text with '+laptop)+ '<div class="tiles">'+tile('RotateCw','Automatic',140,state.autoClip?'chosen':'')+tile('Check','Ask first',141,state.autoClip?'':'chosen')+'</div><p id="syncStatus">'+syncLabel()+'</p>'+cell('Copy','Send clipboard',115,'Review before sending')+cell('Download','Copy from laptop',116)+cell('Text','Type a message',35));
+ case 21:return page('Clipboard',p('Share text and images with '+laptop)+ '<div class="tiles">'+tile('RotateCw','Automatic',140,state.autoClip?'chosen':'')+tile('Check','Ask first',141,state.autoClip?'':'chosen')+'</div><p id="syncStatus">'+syncLabel()+'</p>'+cell('Copy','Send clipboard',115,'Review before sending')+cell('Download','Copy from laptop',116)+cell('Text','Type a message',35));
  case 22:return page('Photo backup',mid(hero('Image')+p(state.backup?'New photos go to '+laptop+'.':'Send new photos from a folder you choose to '+laptop+'.'))+cell('Folder',state.backup?'Stop backup':'Choose folder',state.backup?117:118)+sub('Cancel',15),15);
  case 23:return screenPanel(true);
  case 24:return phoneTop(12,true)+h('Voice commands')+voiceButton()+p('Try “back”, “home”, “minimize”, “next song” or “Hey Chat”. Say “stop listening” to finish.')+cell('Plus','Add command',120)+cell('AppWindow','Open an app',121)+tabs(24)+rules.map((r,i)=>cell('Music',safe(r.phrase),2000+i,safe(actions[r.action]||r.action.slice(4)))).join('');
@@ -103,7 +104,7 @@ function layout(n){
  case 30:return page('My devices',(state.laptop?cell('Laptop',laptop,12,state.connected?'Connected':'Paired')+cell('RefreshCw','Reconnect',125):'')+cell('ScanLine','Pair another laptop',9)+cell('Laptop','Nearby and saved',105)+(state.laptop?sub('Forget this laptop',42):''),27);
  case 31:return page('Enter the code',p('Check the ID on '+safe(nearby[chosen].name)+'. It should start with '+safe(nearby[chosen].pin)+'.')+input('code','Six digits',scanCode,'tel')+end+btn('Connect',126),9);
  case 32:return page('Send this folder?',mid(hero('Folder')+h(safe(file))+p('All visible files and subfolders will be included in the ZIP.'))+btn('Send ZIP',127)+sub('Cancel',15),15);
- case 33:case 34:return page(n===33?'Send to '+laptop+'?':'From '+laptop,'<div class="paper" style="white-space:pre-wrap">'+safe(clipboard)+'</div>'+end+btn(n===33?'Send text':'Copy text',n===33?128:129)+sub('Cancel',21),21);
+ case 33:case 34:return page(n===33?'Send to '+laptop+'?':'From '+laptop,'<div class="paper" style="white-space:pre-wrap">'+safe(clipboard)+'</div>'+end+btn((n===33?'Send ':'Copy ')+(isImage?'image':'text'),n===33?128:129)+sub('Cancel',21),21);
  case 35:return page('Send text','<textarea id="message" placeholder="Write something for your laptop"></textarea>'+end+btn('Send',130),21);
  case 36:return page('Back up '+safe(file)+'?',p('New photos will go to '+laptop+' even when the app is closed. Background transfers will turn on.')+end+btn('Start backup',131)+sub('Cancel',15),22);
  case 37:return layout(23);
@@ -178,7 +179,7 @@ function openPage(n){
  case 136:ask('voiceOff');if(current===46)show(24);return;
  case 137:return ask('receive');
  case 139:return ask('bioUnlock');
- case 140:return show(140,page('Automatic clipboard',mid(hero('Clipboard')+p('Share newly copied text both ways while WatchLink is open and in focus. Copied passwords and private messages could be included. Enable Automatic on the laptop too.'))+btn('Enable sync',143)+sub('Cancel',21),21));
+ case 140:return show(140,page('Automatic clipboard',mid(hero('Clipboard')+p('Share newly copied text and images both ways while WatchLink is open and in focus. Copied passwords and private messages could be included. Enable Automatic on the laptop too.'))+btn('Enable sync',143)+sub('Cancel',21),21));
  case 141:return ask('syncSetting',false);
  case 142:return show(142,page('Fingerprint or face',mid(hero('Fingerprint')+p('Android checks your identity after the opening gesture. You can still use your password.'))+(state.biometric?btn('Turn off',148):btn('Enable strong biometrics',148)+sub('Allow standard face unlock too',149))+sub('Cancel',27),27));
  case 148:case 149:return ask('toggleBio',n===149);
@@ -205,7 +206,7 @@ function report(op,v){
  case 'apps':apps=v;return show(26);
  case 'rules':rules=v;return show(24);
  case 'files':file=v[0];return show(v[1]);
- case 'clip':clipboard=v[0];return show(v[1]);
+ case 'clip':isImage=!!v[2];clipboard=v[0];return show(v[1]);
  case 'jobs':jobs=v[0];active=v[1];return show(20);
  case 'inbox':return show(19,page('Receive files',p('From '+laptop)+(v.length?v.map(x=>'<div class="paper">'+safe(x)+'</div>').join('')+end+btn('Receive all',137,'Download'):mid(p('No files waiting'))+btn('Refresh',109)),15));
  case 'nearby':nearby=v[0];chosen=v[1];scanCode=v[2];if(chosen>=0)return show(31);

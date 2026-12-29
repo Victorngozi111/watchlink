@@ -217,14 +217,14 @@ function createBridge(root, notify = () => {}, controls = {}) {
         json(res,200,await clips.request(peer,mode,()=>!res.destroyed && selected()===peer.id));return true;
       }
       if (peer && url.pathname === "/native/clip" && req.method === "POST") {
-        const data = await bodyJson(req, 220000);
+        const data = await bodyJson(req, 10*1024*1024);
         if (data.action === "sync" && clips.exchange) {
           json(res,200,clips.exchange(peer.id,data));
         } else if (data.action === "send") {
-          clips.send(peer.id, "laptop", data.text);
+          clips.send(peer.id, "laptop", data.image?{image:data.image}:data.text);
           json(res, 200, { ok: true });
         } else if (data.action === "read")
-          json(res, 200, { text: clips.read(peer.id, "phone") });
+          {const v=clips.read(peer.id,"phone");json(res,200,typeof v==="string"?{text:v}:v);}
         else json(res, 400, { error: "Choose send or read" });
         return true;
       }

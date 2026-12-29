@@ -25,16 +25,22 @@ function sharing(folder, clipboard, selected, screen) {
     const state = current(id);
     const reply = {screen:screen(), sync:state.sync};
     if (!state.sync || data.enabled !== true) {reset();return reply;}
-    const text = clipboard.readText();
+    const pics=require("./pictures");
+    const read=()=>{try{return pics.read(clipboard)}catch{return ""}};
+    const val=read();
+    const fingerprint=x=>typeof x==="string"?x:require("node:crypto").createHash("sha256").update(x.image).digest("hex");
+    const text=fingerprint(val);
     if (!state.live) last = text;
     activeId = id;
     lastSeen = Date.now();
-    if (typeof data.text === 'string' && data.text && Buffer.byteLength(data.text)<=32768) {
+    if(data.image){
+      pics.write(clipboard,{image:data.image});last=fingerprint(read());
+    }else if (typeof data.text === 'string' && data.text && Buffer.byteLength(data.text)<=32768) {
       clipboard.writeText(data.text);
       last = data.text;
     } else if (text !== last) {
       last = text;
-      if (text && Buffer.byteLength(text)<=32768) reply.text = text;
+      if(val.image)reply.image=val.image;else if(text && Buffer.byteLength(text)<=32768)reply.text=text;
     }
     return reply;
   }

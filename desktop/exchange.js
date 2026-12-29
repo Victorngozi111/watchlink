@@ -21,7 +21,8 @@ function clipboardBox(now = Date.now) {
   }
   return {
     send(peer, direction, text) {
-      if (
+      if(peer && text?.image){require("./pictures").validate(text.image);text={image:text.image};}
+      else if (
         !peer ||
         typeof text !== "string" ||
         !text.length ||

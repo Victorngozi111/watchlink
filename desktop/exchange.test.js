@@ -33,3 +33,14 @@ test("folder preserves nested paths and excludes dotfiles", async (t) => {
   assert.doesNotMatch(fs.readFileSync(dest, "latin1"), /private/);
   assert.equal((await digest(dest)).length, 64);
 });
+test('PNG clip is scoped, expires and rejects oversized dimensions',()=>{
+ let t=1;
+ const box=clipboardBox(()=>t);
+ const image='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+ box.send('one','phone',{image});
+ assert.deepEqual(box.read('one','phone'),{image});
+ assert.equal(box.read('two','phone'),'');
+ const raw=Buffer.from(image,'base64');raw.writeUInt32BE(99999,16);
+ assert.throws(()=>box.send('one','phone',{image:raw.toString('base64')}));
+ t+=300001;assert.equal(box.read('one','phone'),'');
+});

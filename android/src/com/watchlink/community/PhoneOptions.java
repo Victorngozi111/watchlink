@@ -16,7 +16,7 @@ final class PhoneOptions {
   CancellationSignal signal;
   boolean syncing, agreedBefore;
   long lastStamp;
-  int generation;
+  volatile int generation;
   boolean checkScreen;
   PhoneOptions(MainActivity owner){
     a=owner;
@@ -114,19 +114,27 @@ final class PhoneOptions {
       int id=generation;
       JSONObject body=new JSONObject().put("action","sync").put("enabled",sync);
       final long sent=sync?stamp():0;
+      android.net.Uri pending=null;
       if(sync&&agreedBefore&&sent>lastStamp){
         ClipDescription d=cm.getPrimaryClipDescription();
         boolean sensitive=d==null||d.getExtras()!=null&&d.getExtras().getBoolean("android.content.extra.IS_SENSITIVE",false);
-        if(!sensitive&&d.hasMimeType("text/plain")){
+        if(!sensitive&&d.hasMimeType("image/*"))pending=ImageClipboard.source(cm.getPrimaryClip());
+        else if(!sensitive&&d.hasMimeType("text/plain")){
           ClipData c=cm.getPrimaryClip();
           CharSequence t=c==null||c.getItemCount()==0?null:c.getItemAt(0).getText();
           if(t!=null&&t.length()>0&&t.toString().getBytes("UTF-8").length<=32768)body.put("text",t.toString());
         }
       }
-      syncing=true;
+      final android.net.Uri image=pending;syncing=true;
       new Thread(()->{
         JSONObject response=null;
-        try{response=Peers.post(a,pair,"/native/clip",body);}catch(Exception ignored){}
+        android.net.Uri stored=null;
+        try{
+          if(image!=null)body.put("image",ImageClipboard.encode(a,image));
+          if(id==generation)response=Peers.post(a,pair,"/native/clip",body);
+          if(sync&&response!=null&&response.optBoolean("sync")&&response.has("image"))stored=ImageClipboard.store(a,response.getString("image"));
+        }catch(Exception ignored){if(image!=null)State.message(a,"Could not sync image. Try Send files.");}
+        final android.net.Uri received=stored;
         final JSONObject reply=response;
         a.runOnUiThread(()->{
           syncing=false;
@@ -137,6 +145,9 @@ final class PhoneOptions {
           if(!sync)return;
           lastStamp=Math.max(lastStamp,sent);
           if(!agreed)return;
+          if(received!=null&&stamp()==sent){
+            cm.setPrimaryClip(ClipData.newUri(a.getContentResolver(),"WatchLink image",received));lastStamp=stamp();return;
+          }
           String text=reply.optString("text","");
           if(!text.isEmpty()&&text.length()<=32768&&stamp()==sent){
             cm.setPrimaryClip(ClipData.newPlainText("WatchLink",text));lastStamp=stamp();

@@ -222,7 +222,7 @@ final class Transfers {
       byte[] b = new byte[4096];
       int n;
       while ((n = in.read(b)) != -1) {
-        if (out.size() + n > 1024 * 1024) throw new IOException(
+        if (out.size() + n > ("/native/clip".equals(c.getURL().getPath())?10:1) * 1024 * 1024) throw new IOException(
           "Response too large"
         );
         out.write(b, 0, n);

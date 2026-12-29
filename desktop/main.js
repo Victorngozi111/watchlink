@@ -151,13 +151,13 @@ app
         throw Error("Check the selected phone first");
       if (action === "archive") return tools.folder(win, dialog, link, peer);
       if (action === "pushclip") {
-        bridge.clips.send(peer.id, "phone", clipboard.readText());
+        bridge.clips.send(peer.id, "phone", require("./pictures").read(clipboard));
         return "Tap Copy from laptop on " + peer.name + " within five minutes";
       }
       if (action === "copyclip") {
         const text = bridge.clips.read(peer.id, "laptop");
         if (!text) throw Error("Send clipboard from your phone first");
-        clipboard.writeText(text);
+        require("./pictures").write(clipboard,text);
         return "Copied from " + peer.name;
       }
       if (action === "forget") {
